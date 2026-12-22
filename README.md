@@ -68,6 +68,10 @@ Coloque as platform-tools do Android em `vendor/platform-tools/` (opcional — s
 npm run dist
 ```
 
+O resultado é `dist/Douglas-Desk-Setup-<versão>.exe`. Funciona no Windows e também no Linux/macOS **sem Wine**: o electron-builder empacota o app, `scripts/after-pack.js` grava ícone e versão no `.exe` (com `resedit`, em JavaScript puro) e o `makensis` compila `scripts/installer.nsi`.
+
+O instalador é em português, instala só para o usuário atual (sem pedir administrador), cria atalhos na área de trabalho e no menu Iniciar, aparece em “Aplicativos instalados” e o desinstalador mantém a configuração dos botões. O `.exe` não é assinado digitalmente: na primeira vez o Windows SmartScreen mostra “Mais informações › Executar assim mesmo”.
+
 ## Arquitetura
 
 ```

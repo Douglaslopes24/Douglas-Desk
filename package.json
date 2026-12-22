@@ -11,7 +11,7 @@
     "dev": "electron . --dev",
     "server": "node scripts/dev-server.js",
     "test": "node --test test/*.test.js",
-    "dist": "electron-builder --win nsis",
+    "dist": "node scripts/build-installer.js",
     "dist:portable": "electron-builder --win portable"
   },
   "dependencies": {
@@ -20,14 +20,48 @@
   },
   "devDependencies": {
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "png2icons": "^2.0.1",
+    "resedit": "^2.0.3"
   },
   "build": {
     "appId": "com.douglaslopes.desk",
     "productName": "Douglas Desk",
-    "files": ["main.js", "preload.js", "src/**", "renderer/**", "deck/**", "assets/**", "package.json"],
-    "extraResources": [{ "from": "vendor/platform-tools", "to": "platform-tools", "filter": ["**/*"] }],
-    "win": { "target": ["nsis"], "icon": "assets/icon.png" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Douglas Desk" }
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "renderer/**",
+      "deck/**",
+      "assets/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/platform-tools",
+        "to": "platform-tools",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Douglas Desk",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "language": "1046",
+      "artifactName": "Douglas-Desk-Setup-${version}.${ext}"
+    },
+    "afterPack": "scripts/after-pack.js"
   }
 }

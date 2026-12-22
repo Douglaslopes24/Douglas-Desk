@@ -12,6 +12,19 @@ const run = (cmd, args, env) => execFileSync(cmd, args, { cwd: root, stdio: 'inh
 
 if (!fs.existsSync(path.join(root, 'vendor', 'platform-tools'))) console.warn('Aviso: vendor/platform-tools não existe — o instalador vai sem ADB (o programa oferece baixar).');
 if (!fs.existsSync(path.join(root, 'android-dist', 'DouglasDesk.apk'))) console.warn('Aviso: android-dist/DouglasDesk.apk não existe — rode "npm run android" para incluir o app do celular.');
+// leitor de mídia do Windows: o npm só instala o binário nativo no próprio Windows; aqui ele é baixado e posto ao lado do pacote
+(function smtcBinary() {
+  const dir = path.join(root, 'node_modules', '@coooookies', 'windows-smtc-monitor');
+  const target = path.join(dir, 'windows-smtc-monitor.win32-x64-msvc.node');
+  if (fs.existsSync(target) || !fs.existsSync(dir)) return;
+  const ver = require(path.join(dir, 'package.json')).version;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-smtc-'));
+  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['pack', '@coooookies/windows-smtc-monitor-win32-x64-msvc@' + ver, '--silent'], { cwd: tmp, stdio: ['ignore', 'pipe', 'inherit'] });
+  const tgz = fs.readdirSync(tmp).find((f) => f.endsWith('.tgz'));
+  execFileSync('tar', ['-xzf', tgz], { cwd: tmp });
+  fs.copyFileSync(path.join(tmp, 'package', 'windows-smtc-monitor.win32-x64-msvc.node'), target);
+  console.log('Leitor de mídia do Windows incluído (' + ver + ')');
+})();
 run(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['electron-builder', '--win', 'dir', '--x64']);
 
 // makensis: o que o electron-builder baixou no cache, ou o do sistema

@@ -30,7 +30,28 @@
   const MEDIA_LABEL = { playpause: 'Play / pausa', next: 'Próxima', prev: 'Anterior', stop: 'Parar', volup: 'Volume +', voldown: 'Volume −', mute: 'Mudo' };
   const OBS_LABEL = { scene: 'Trocar cena', record: 'Gravar (liga/desliga)', stream: 'Transmitir (liga/desliga)', replay: 'Replay buffer (liga/desliga)', replaysave: 'Salvar replay', virtualcam: 'Câmera virtual', mute: 'Mutar fonte de áudio', studiomode: 'Modo estúdio' };
   const BIND_LABEL = { '': 'Interno (cada toque alterna)', 'obs.record': 'OBS: gravando', 'obs.stream': 'OBS: ao vivo', 'obs.replay': 'OBS: replay ativo', 'obs.virtualcam': 'OBS: câmera virtual', 'obs.studiomode': 'OBS: modo estúdio', 'obs.scene': 'OBS: cena ativa é…', 'obs.mute': 'OBS: fonte mutada…' };
-  const TILE_LABEL = { clock: 'Relógio', date: 'Data', cpu: 'CPU', ram: 'Memória', net: 'Rede', uptime: 'Tempo ligado', text: 'Texto livre', countdown: 'Contagem regressiva', battery: 'Bateria do celular' };
+  const TILE_LABEL = { clock: 'Relógio', date: 'Data', weather: 'Clima agora', media: 'Tocando agora', cpu: 'CPU', ram: 'Memória', gpu: 'Placa de vídeo (GPU)', disk: 'Disco', net: 'Rede', uptime: 'Tempo ligado', text: 'Texto livre', countdown: 'Contagem regressiva', battery: 'Bateria do celular' };
+  // tipos de página: [nome, descrição, ícone]
+  const PAGE_KIND = {
+    buttons: ['Botões', 'Grade de botões com ações', 'grid'],
+    dashboard: ['Painel de widgets', 'Vários blocos ao vivo juntos', 'layers'],
+    clock: ['Relógio', 'Hora grande em tela cheia', 'clock'],
+    weather: ['Clima agora', 'Temperatura e condição atual', 'sun'],
+    forecast: ['Previsão da semana', 'Próximos dias de clima', 'chart'],
+    hardware: ['Monitor do PC', 'CPU, memória, GPU, disco e rede', 'cpu'],
+    media: ['Tocando agora', 'Música do PC com capa e controles', 'music'],
+    visualizer: ['Visualizador de áudio', 'Barras que dançam com o som do PC', 'headphones']
+  };
+  const STYLE_LABEL = {
+    clock: { digital: 'Digital', analog: 'Ponteiros', flip: 'Flip', neon: 'Neon', minimal: 'Fino', words: 'Por extenso' },
+    weather: { sky: 'Céu animado', card: 'Cartão', minimal: 'Minimalista', hourly: 'Por hora' },
+    forecast: { cards: 'Cartões', list: 'Lista', chart: 'Gráfico' },
+    hardware: { gauges: 'Medidores', bars: 'Barras', graphs: 'Gráficos', compact: 'Compacto' },
+    media: { cover: 'Capa grande', vinyl: 'Disco de vinil', compact: 'Compacto', minimal: 'Minimalista' },
+    visualizer: { bars: 'Barras', mirror: 'Espelhado', ring: 'Anel', wave: 'Onda' }
+  };
+  const isScene = (pg) => !!STYLE_LABEL[pg.type];
+  const TILE_GLYPH = { clock: 'clock', date: 'bell', weather: 'sun', media: 'music', cpu: 'cpu', ram: 'gauge', gpu: 'game', disk: 'folder', net: 'wifi', uptime: 'timer', countdown: 'timer', battery: 'phone' };
   const SWATCHES = ['', '#7C5CFF', '#3E63DD', '#0090FF', '#00A2C7', '#12A594', '#30A46C', '#46A758', '#FFB224', '#F76808', '#E5484D', '#E93D82', '#8E4EC6', '#6E56CF', '#1C1C24', '#F4F4F8'];
   const EMOJIS = ['🎮', '🎧', '🎤', '🎬', '📸', '🔴', '⏺️', '⏯️', '⏭️', '🔊', '🔇', '💬', '🌐', '📁', '💻', '🖥️', '⚙️', '🔒', '💡', '⭐', '🔥', '✅', '❌', '🚀', '📊', '📋', '✂️', '📝', '🎵', '☕'];
 
@@ -96,7 +117,7 @@
     const t = $('pageTabs'); t.textContent = '';
     profile().pages.forEach((pg, i) => {
       const b = h('button', { class: 'tab' + (pg.id === page().id ? ' on' : ''), draggable: 'true', title: pg.hidden ? 'Página escondida (pasta): só abre por botão' : '' },
-        pg.type === 'dashboard' ? glyph('chart', 14) : pg.hidden ? glyph('folder', 14) : null, pg.name);
+        pg.type !== 'buttons' ? glyph(PAGE_KIND[pg.type][2], 14) : pg.hidden ? glyph('folder', 14) : null, pg.name);
       b.onclick = () => { pageId = pg.id; sel = -1; selTile = -1; renderEditor(); };
       b.ondblclick = () => pageMenu();
       b.ondragstart = (e) => { e.dataTransfer.setData('dd/page', String(i)); };
@@ -107,15 +128,32 @@
     });
   }
 
+  // prévia ao vivo das páginas animadas: o próprio painel do celular dentro de um iframe
+  let liveFrame = null;
+  function showLive(pg) {
+    const port = state && state.port;
+    $('preview').classList.add('hidden');
+    if (!port) { $('preview').classList.remove('hidden'); $('preview').className = 'pv-grid'; $('preview').textContent = 'Servidor desligado'; return; }
+    if (!liveFrame || liveFrame.dataset.port !== String(port)) {
+      if (liveFrame) liveFrame.remove();
+      liveFrame = h('iframe', { class: 'live-pv', title: 'Prévia', src: 'http://localhost:' + port + '/?preview=' + encodeURIComponent(pg.id) });
+      liveFrame.dataset.port = String(port); liveFrame.dataset.page = pg.id;
+      $('device').appendChild(liveFrame);
+    } else if (liveFrame.dataset.page !== pg.id) { liveFrame.dataset.page = pg.id; liveFrame.contentWindow.postMessage({ dd: 'page', id: pg.id }, '*'); }
+    liveFrame.classList.remove('hidden');
+  }
   function renderPreview() {
     const pg = page(); const pv = $('preview'); pv.textContent = '';
     const { c, r } = dims(pg);
-    $('device').style.setProperty('--ar', String(Math.max(0.6, Math.min(3, (c * 1.12) / r))));
+    $('device').style.setProperty('--ar', isScene(pg) ? '2.05' : String(Math.max(0.6, Math.min(3, (c * 1.12) / r))));
+    $('editHint').textContent = isScene(pg) ? 'Prévia ao vivo — é assim que aparece no celular' : pg.type === 'dashboard' ? 'Clique num bloco para editar · + adiciona um widget' : 'Arraste para trocar de lugar · Ctrl+C / Ctrl+V copiam botões · Delete apaga · Alt+arrastar duplica';
+    if (isScene(pg)) return showLive(pg);
+    pv.classList.remove('hidden'); if (liveFrame) liveFrame.classList.add('hidden');
     if (pg.type === 'dashboard') {
       pv.className = 'pv-dash'; pv.style.setProperty('--c', Math.max(2, Math.min(c, 6))); pv.style.removeProperty('--r');
       pg.tiles.forEach((t, i) => {
         const n = h('div', { class: 'tile-pv' + (i === selTile ? ' sel' : ''), style: 'grid-column: span ' + t.w + '; grid-row: span ' + t.h + (t.color ? '; border-color:' + t.color : '') },
-          h('small', { text: TILE_LABEL[t.type] }), h('b', { text: t.type === 'text' ? (t.text || '…') : '—' }));
+          h('small', { text: TILE_LABEL[t.type] }), t.type === 'text' ? h('b', { text: t.text || '…' }) : glyph(TILE_GLYPH[t.type] || 'chart', 22));
         n.onclick = () => { selTile = i; renderPreview(); renderInspector(); };
         pv.appendChild(n);
       });
@@ -179,6 +217,7 @@
     const box = $('inspector'); box.textContent = '';
     const pg = page();
     if (pg.type === 'dashboard') return renderTileInspector(box, pg);
+    if (isScene(pg)) return renderSceneInspector(box, pg);
     const b = pg.buttons[sel];
     if (!b) { box.appendChild(h('div', { class: 'empty-state' }, glyph('grid', 40), h('p', { text: 'Clique num espaço para criar um botão, ou num botão para editar.' }))); return; }
 
@@ -372,6 +411,58 @@
       h('button', { class: 'btn danger', onclick: () => change(() => { pg.tiles.splice(selTile, 1); selTile = -1; }) }, glyph('trash', 14), 'Apagar')));
   }
 
+  function renderSceneInspector(box, pg) {
+    const k = PAGE_KIND[pg.type]; const o = pg.opts || (pg.opts = {});
+    const opt = (key, def) => (o[key] == null ? def : o[key]);
+    box.appendChild(h('div', { class: 'scene-head' }, glyph(k[2], 22), h('div', {}, h('b', { text: k[0] }), h('small', { text: k[1] }))));
+    box.appendChild(h('h3', { text: 'Estilo' }));
+    box.appendChild(h('div', { class: 'style-pick' }, Object.entries(STYLE_LABEL[pg.type]).map(([v, l]) =>
+      h('button', { class: 'sp' + (pg.style === v ? ' on' : ''), onclick: () => change(() => { pg.style = v; }) }, h('span', { class: 'sp-art st-' + pg.type + '-' + v }), l))));
+    const sec = h('div', { class: 'section' }, h('h3', { text: 'Opções' }));
+    if (pg.type === 'clock') {
+      sec.appendChild(check('Mostrar segundos', opt('seconds', true), (v) => change(() => { o.seconds = v; })));
+      sec.appendChild(check('Formato 24 horas', opt('h24', true), (v) => change(() => { o.h24 = v; })));
+      sec.appendChild(check('Mostrar a data', opt('date', true), (v) => change(() => { o.date = v; })));
+    } else if (pg.type === 'forecast') {
+      sec.appendChild(field('Dias', seg(String(opt('days', 5)), [['3', '3 dias'], ['5', '5 dias'], ['7', '7 dias']], (v) => change(() => { o.days = Number(v); }))));
+    } else if (pg.type === 'media') {
+      sec.appendChild(check('Botões de controle', opt('controls', true), (v) => change(() => { o.controls = v; })));
+      sec.appendChild(check('Fundo com a capa desfocada', opt('blur', true), (v) => change(() => { o.blur = v; })));
+    } else if (pg.type === 'visualizer') {
+      sec.appendChild(field('Sensibilidade', h('input', { type: 'range', min: 20, max: 300, value: opt('sens', 100), onchange: (e) => change(() => { o.sens = Number(e.target.value); }) })));
+      sec.appendChild(h('p', { class: 'muted small', text: 'Usa o som que sai do PC (Windows). Só capta enquanto a página está aberta no celular.' }));
+    }
+    if (pg.type === 'weather' || pg.type === 'forecast') {
+      sec.appendChild(h('p', { class: 'muted small', text: cfg.settings.weatherCity ? 'Cidade: ' + cfg.settings.weatherCity : 'Nenhuma cidade escolhida ainda.' }));
+      sec.appendChild(h('button', { class: 'btn sm', onclick: () => cityPicker() }, glyph('search', 14), 'Escolher cidade'));
+    }
+    sec.appendChild(field('Cor de destaque', colorPicker(o.color || '', (c) => change(() => { o.color = c; }))));
+    box.appendChild(sec);
+  }
+
+  // escolha da cidade do clima (busca no Open-Meteo, sem cadastro)
+  function cityPicker(after) {
+    modal('Cidade do clima', (body, close) => {
+      let t = 0; const list = h('div', { class: 'city-list' });
+      const q = input(cfg.settings.weatherCity || '', (v) => { clearTimeout(t); t = setTimeout(() => search(v), 350); }, { placeholder: 'Digite o nome da cidade…' });
+      async function search(v) {
+        if (v.trim().length < 2) { list.textContent = ''; return; }
+        list.textContent = 'Procurando…';
+        const r = await api.invoke('weather:search', v);
+        list.textContent = '';
+        if (!r || !r.ok) { list.appendChild(h('p', { class: 'muted small', text: (r && r.error) || 'Sem conexão' })); return; }
+        if (!r.results.length) { list.appendChild(h('p', { class: 'muted small', text: 'Nenhuma cidade encontrada' })); return; }
+        for (const c of r.results) list.appendChild(h('button', { class: 'city', onclick: async () => {
+          const s = await api.invoke('settings:set', { weatherCity: c.name, weatherLat: c.lat, weatherLon: c.lon }); if (s && s.ok !== false) cfg.settings = s;
+          close(); toast('Clima de ' + c.name + ' ✓'); if (after) after(); else renderEditor();
+        } }, h('b', { text: c.name }), h('small', { text: c.region })));
+      }
+      body.appendChild(field('Cidade', q)); body.appendChild(list);
+      if (q.value) search(q.value);
+      return null;
+    });
+  }
+
   function duplicate() {
     const pg = page(); const b = pg.buttons[sel]; if (!b) return;
     const { c, r } = dims(pg); let to = -1;
@@ -382,12 +473,24 @@
   function removeSel() { const pg = page(); if (!pg.buttons[sel]) return; change(() => { pg.buttons[sel] = null; }); }
 
   // ---------- páginas ----------
-  $('addPage').onclick = () => modal('Nova página', (body, close) => {
-    let name = 'Página ' + (profile().pages.length + 1); let type = 'buttons'; let hidden = false;
-    body.appendChild(field('Nome', input(name, (v) => { name = v; }, { autofocus: true })));
-    body.appendChild(field('Tipo', seg(type, [['buttons', 'Botões'], ['dashboard', 'Painel ao vivo']], (v) => { type = v; body.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.textContent === (v === 'buttons' ? 'Botões' : 'Painel ao vivo'))); })));
-    body.appendChild(check('Pasta (escondida; abre por um botão “Ir para página”)', hidden, (v) => { hidden = v; }));
-    return () => { change(() => { const p = { id: uid('p'), name: name.trim() || 'Página', type, hidden, cols: 0, rows: 0 }; if (type === 'buttons') { p.buttons = []; if (hidden) p.buttons.push(Object.assign(newButton(), { label: 'Voltar', icon: { kind: 'glyph', value: 'back' }, action: { type: 'page', target: 'back' } })); } else p.tiles = [{ id: uid('t'), type: 'clock', w: 2, h: 2, text: '', target: '', color: '' }]; profile().pages.push(p); pageId = p.id; sel = -1; }); close(); };
+  $('addPage').onclick = () => modal('Que tipo de página?', (body, close) => {
+    let name = ''; let type = 'buttons'; let hidden = false; let named = false;
+    const nameIn = input('', (v) => { name = v; named = true; }, { placeholder: PAGE_KIND.buttons[0] });
+    const grid = h('div', { class: 'kind-grid' });
+    const paint = () => grid.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', b.dataset.k === type));
+    for (const [k, [label, desc, ic]] of Object.entries(PAGE_KIND)) {
+      grid.appendChild(h('button', { class: 'kind', 'data-k': k, onclick: () => { type = k; paint(); nameIn.placeholder = label; folder.style.display = k === 'buttons' ? '' : 'none'; }, ondblclick: () => ok() }, glyph(ic, 26), h('b', { text: label }), h('small', { text: desc })));
+    }
+    const folder = check('Pasta (escondida; abre por um botão “Ir para página”)', hidden, (v) => { hidden = v; });
+    body.appendChild(grid); body.appendChild(field('Nome', nameIn)); body.appendChild(folder); paint();
+    const ok = () => { change(() => {
+      const p = { id: uid('p'), name: (named && name.trim()) || PAGE_KIND[type][0], type, hidden: type === 'buttons' && hidden, cols: 0, rows: 0 };
+      if (type === 'buttons') { p.buttons = []; if (hidden) p.buttons.push(Object.assign(newButton(), { label: 'Voltar', icon: { kind: 'glyph', value: 'back' }, action: { type: 'page', target: 'back' } })); }
+      else if (type === 'dashboard') p.tiles = [{ id: uid('t'), type: 'clock', w: 2, h: 2, text: '', target: '', color: '' }, { id: uid('t'), type: 'weather', w: 2, h: 2, text: '', target: '', color: '' }, { id: uid('t'), type: 'media', w: 2, h: 1, text: '', target: '', color: '' }, { id: uid('t'), type: 'cpu', w: 1, h: 1, text: '', target: '', color: '' }, { id: uid('t'), type: 'ram', w: 1, h: 1, text: '', target: '', color: '' }];
+      else { p.style = Object.keys(STYLE_LABEL[type])[0]; p.opts = {}; }
+      profile().pages.push(p); pageId = p.id; sel = -1; selTile = -1;
+    }); close(); if ((type === 'weather' || type === 'forecast') && !cfg.settings.weatherLat) cityPicker(); };
+    return ok;
   });
   $('pageMenuBtn').onclick = () => pageMenu();
   function pageMenu() {
@@ -395,10 +498,10 @@
     modal('Página “' + pg.name + '”', (body, close) => {
       const draft = { name: pg.name, hidden: pg.hidden, cols: pg.cols, rows: pg.rows };
       body.appendChild(field('Nome', input(draft.name, (v) => { draft.name = v; })));
-      body.appendChild(h('div', { class: 'row' },
+      if (pg.type === 'buttons' || pg.type === 'dashboard') body.appendChild(h('div', { class: 'row' },
         field('Colunas', select(String(draft.cols), [['0', 'Padrão (' + cfg.settings.cols + ')']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => [String(n), String(n)])), (v) => { draft.cols = Number(v); })),
         field('Linhas', select(String(draft.rows), [['0', 'Padrão (' + cfg.settings.rows + ')']].concat([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [String(n), String(n)])), (v) => { draft.rows = Number(v); }))));
-      body.appendChild(check('Pasta escondida (só abre por botão)', draft.hidden, (v) => { draft.hidden = v; }));
+      body.appendChild(check(pg.type === 'buttons' ? 'Pasta escondida (só abre por botão)' : 'Escondida (só abre por um botão “Ir para página”)', draft.hidden, (v) => { draft.hidden = v; }));
       body.appendChild(h('div', { class: 'row wrap', style: 'margin-top:12px' },
         h('button', { class: 'btn', onclick: () => { change(() => { const cp = Object.assign(clone(pg), { id: uid('p'), name: pg.name + ' (cópia)' }); if (cp.buttons) cp.buttons = cp.buttons.map((b) => b && Object.assign(b, { id: uid('b') })); profile().pages.splice(profile().pages.indexOf(pg) + 1, 0, cp); pageId = cp.id; }); close(); } }, glyph('copy', 14), 'Duplicar'),
         h('button', { class: 'btn danger', disabled: profile().pages.length < 2 ? true : null, onclick: () => { if (!confirm('Apagar a página “' + pg.name + '”?')) return; change(() => { const arr = profile().pages; arr.splice(arr.indexOf(pg), 1); pageId = arr[0].id; sel = -1; }); close(); } }, glyph('trash', 14), 'Apagar página')));
@@ -548,13 +651,21 @@
     const card = (title, icon, ...rows) => h('div', { class: 'card' }, h('h2', {}, glyph(icon), title), ...rows);
     f.appendChild(card('Aparência do painel', 'grid',
       row('Tema', null, sel('theme', [['midnight', 'Meia-noite'], ['graphite', 'Grafite'], ['aurora', 'Aurora (animado)'], ['oled', 'OLED (preto puro)'], ['paper', 'Claro']])),
-      row('Estilo dos botões', null, sel('buttonStyle', [['glass', 'Vidro'], ['solid', 'Sólido 3D'], ['neon', 'Neon'], ['outline', 'Contorno'], ['gradient', 'Gradiente']])),
+      row('Estilo dos botões', null, h('div', { class: 'theme-pick' }, [['glass', 'Vidro'], ['solid', 'Sólido 3D'], ['flat', 'Plano'], ['crystal', 'Cristal'], ['neon', 'Neon'], ['outline', 'Contorno'], ['gradient', 'Gradiente'], ['aurora', 'Aurora'], ['minimal', 'Minimalista'], ['retro', 'Retrô'], ['soft', 'Suave'], ['cyber', 'Cyber'], ['pastel', 'Pastel'], ['mono', 'Mono']].map(([v, l]) =>
+        h('button', { class: 'tp' + (s.buttonStyle === v ? ' on' : ''), onclick: () => { setSetting('buttonStyle', v); renderSettings(); } }, h('span', { class: 'tp-key bs-' + v }, glyph('star', 16)), l)))),
       row('Formato', null, sel('shape', [['squircle', 'Arredondado suave'], ['rounded', 'Arredondado'], ['circle', 'Círculo'], ['square', 'Quadrado']])),
       row('Cor de destaque', null, h('input', { type: 'color', value: s.accent, onchange: (e) => setSetting('accent', e.target.value.toUpperCase()) })),
       row('Grade padrão', 'colunas × linhas', h('div', { class: 'row' }, sel('cols', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), '×', sel('rows', [1, 2, 3, 4, 5, 6, 7, 8]))),
       row('Mostrar nomes', null, sw('showLabels')),
       row('Tamanho dos nomes', null, sel('labelSize', [['sm', 'Pequeno'], ['md', 'Médio'], ['lg', 'Grande']])),
-      row('Girar grade com a tela', 'Em pé vira deitado automaticamente', sw('adaptiveGrid'))));
+      row('Girar grade com a tela', 'Em pé vira deitado automaticamente', sw('adaptiveGrid')),
+      row('Troca automática de páginas', 'Passa sozinho pelas páginas visíveis quando ninguém mexe', sw('rotateOn')),
+      row('Trocar a cada', 'segundos', num('rotateSec', 5, 600)),
+      row('Efeito da troca', null, sel('rotateFx', [['fade', 'Esmaecer'], ['zoom', 'Zoom'], ['slide', 'Deslizar']]))));
+    f.appendChild(card('Clima', 'sun',
+      row('Cidade', s.weatherCity || 'Nenhuma escolhida', h('button', { class: 'btn sm', onclick: () => cityPicker(() => renderSettings()) }, s.weatherCity ? 'Trocar' : 'Escolher')),
+      row('Unidade', null, sel('weatherUnit', [['c', '°C (Celsius)'], ['f', '°F (Fahrenheit)']])),
+      h('p', { class: 'muted small', text: 'Dados do Open-Meteo, grátis e sem cadastro. Atualiza a cada 15 minutos enquanto alguma página de clima estiver em uso.' })));
     f.appendChild(card('Celular', 'phone',
       row('Abrir painel ao conectar o cabo', null, sw('autoOpenOnPhone')),
       row('Abrir no celular com', 'Pelo cabo USB', sel('phoneClient', [['auto', 'App, se instalado'], ['app', 'Sempre o app'], ['browser', 'Navegador']])),
@@ -599,6 +710,29 @@
     });
   }
 
+  // ---------- som do PC para o visualizador ----------
+  // Captura o áudio que sai do PC (loopback do Windows), calcula as faixas de frequência e manda pro celular.
+  let cap = null;
+  async function audioCapture(a) {
+    if (!a || !a.on || !a.supported) { if (cap) { cap.stop(); cap = null; } return; }
+    if (cap) return;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      stream.getVideoTracks().forEach((t) => t.stop());
+      if (!stream.getAudioTracks().length) throw new Error('sem áudio');
+      const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream); const an = ctx.createAnalyser();
+      an.fftSize = 2048; an.smoothingTimeConstant = 0.6; src.connect(an);
+      const buf = new Uint8Array(an.frequencyBinCount); const N = 48; const hz = ctx.sampleRate / an.fftSize;
+      const edges = Array.from({ length: N + 1 }, (_, i) => Math.max(1, Math.round((40 * Math.pow(16000 / 40, i / N)) / hz)));
+      const timer = setInterval(() => {
+        an.getByteFrequencyData(buf); const out = new Array(N);
+        for (let i = 0; i < N; i++) { let m = 0; for (let j = edges[i]; j <= Math.max(edges[i], edges[i + 1] - 1); j++) m = Math.max(m, buf[j] || 0); out[i] = m; }
+        api.audio(out);
+      }, 40);
+      cap = { stop() { clearInterval(timer); stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); } };
+    } catch (e) { cap = null; toast('Visualizador: não consegui capturar o som do PC', true); }
+  }
+
   // ---------- atividade ----------
   let log = [];
   function renderActivity() {
@@ -630,6 +764,7 @@
   api.on('ev:obs', (o) => { if (state) state.obs = o; });
   api.on('ev:log', (e) => { log.unshift(e); if (log.length > 100) log.pop(); if ($('v-activity').classList.contains('on')) renderActivity(); });
   api.on('ev:sound', (s) => { try { const a = new Audio(s.url); a.volume = Math.max(0, Math.min(1, s.vol)); a.play().catch(() => toast('Não consegui tocar o som', true)); } catch (_) { /* */ } });
+  api.on('ev:audio', (a) => audioCapture(a));
   api.on('ev:press', (p) => { if (!p.ok) toast((p.label || 'Botão') + ': ' + (p.error || 'falhou'), true); });
   api.on('ev:profile', async (p) => { cfg.activeProfile = p.id; if (state) state.lastForeground = p.fg; const prof = cfg.profiles.find((x) => x.id === p.id); toast('Perfil: ' + (prof ? prof.name : p.id)); if ($('v-profiles').classList.contains('on')) renderProfiles(); else if ($('v-editor').classList.contains('on')) renderEditor(); });
   setInterval(() => { if (document.visibilityState === 'visible') refreshState(); }, 4000);

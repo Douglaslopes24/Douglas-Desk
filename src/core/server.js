@@ -13,23 +13,26 @@ const STATIC = {
   '/deck.js': ['deck/deck.js', 'text/javascript; charset=utf-8'],
   '/deck.css': ['deck/deck.css', 'text/css; charset=utf-8'],
   '/glyphs.js': ['deck/glyphs.js', 'text/javascript; charset=utf-8'],
+  '/scenes.js': ['deck/scenes.js', 'text/javascript; charset=utf-8'],
+  '/scenes.css': ['deck/scenes.css', 'text/css; charset=utf-8'],
   '/sw.js': ['deck/sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['deck/manifest.webmanifest', 'application/manifest+json'],
   '/icon.svg': ['assets/icon.svg', 'image/svg+xml'],
   '/icon.png': ['assets/icon.png', 'image/png']
 };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors file:";
 const isLoopback = (a) => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 const safeEq = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 function cookies(h) { const o = {}; String(h || '').split(';').forEach((p) => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); }); return o; }
 
 class DeckServer extends EventEmitter {
-  constructor({ port, getLan, rootDir, getInfo, getApk }) {
+  constructor({ port, getLan, rootDir, getInfo, getApk, getCover }) {
     super();
     this.wantedPort = port || 8765; this.port = 0; this.host = '127.0.0.1';
     this.getLan = getLan || (() => ({ enabled: false, key: '' }));
     this.getInfo = getInfo || (() => ({ desk: '', name: '' }));
     this.getApk = getApk || (() => '');
+    this.getCover = getCover || (() => null);
     this.root = rootDir || ROOT;
     this.token = crypto.randomBytes(18).toString('hex');      // vale enquanto o programa estiver aberto
     this.bootId = crypto.randomBytes(6).toString('hex');
@@ -41,7 +44,7 @@ class DeckServer extends EventEmitter {
 
   on_(type, fn) { this.handlers[type] = fn; return this; }
   get clientCount() { return this.clients.size; }
-  list() { return Array.from(this.clients.values()).map((c) => ({ id: c.id, deviceId: c.deviceId, name: c.name, lan: c.lan, page: c.page, w: c.w, h: c.h, since: c.since })); }
+  list() { return Array.from(this.clients.values()).filter((c) => !c.preview).map((c) => ({ id: c.id, deviceId: c.deviceId, name: c.name, lan: c.lan, page: c.page, w: c.w, h: c.h, since: c.since })); }
 
   start() {
     return new Promise((resolve, reject) => {
@@ -118,6 +121,11 @@ class DeckServer extends EventEmitter {
     if (url.pathname === '/' || url.pathname === '/index.html') {
       if (!this._html) this._html = fs.readFileSync(path.join(this.root, 'deck', 'index.html'), 'utf8');
       return this._send(res, 200, this._html.replace('__TOKEN__', this.token).replace('__BOOT__', this.bootId), 'text/html; charset=utf-8');
+    }
+    if (url.pathname === '/media/cover') {
+      const c = this.getCover();
+      if (!c || (url.searchParams.get('v') && url.searchParams.get('v') !== c.id)) return this._send(res, 404, 'Sem capa');
+      return this._send(res, 200, c.data, c.type, { 'cache-control': 'private, max-age=86400' });
     }
     const st = STATIC[url.pathname];
     if (st) {

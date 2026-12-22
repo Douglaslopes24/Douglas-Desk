@@ -10,10 +10,19 @@ const PAGE_NAV = ['next', 'prev', 'back', 'home'];
 const OBS_CMDS = ['scene', 'record', 'stream', 'replay', 'replaysave', 'virtualcam', 'mute', 'studiomode'];
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const ICON_KINDS = ['emoji', 'glyph', 'image', 'text'];
-const PAGE_TYPES = ['buttons', 'dashboard'];
-const TILE_TYPES = ['clock', 'date', 'cpu', 'ram', 'net', 'uptime', 'text', 'countdown', 'battery'];
+const PAGE_TYPES = ['buttons', 'dashboard', 'clock', 'weather', 'forecast', 'hardware', 'media', 'visualizer'];
+// modelos de cada tipo de página (o primeiro é o padrão)
+const PAGE_STYLES = {
+  clock: ['digital', 'analog', 'flip', 'neon', 'minimal', 'words'],
+  weather: ['sky', 'card', 'minimal', 'hourly'],
+  forecast: ['cards', 'list', 'chart'],
+  hardware: ['gauges', 'bars', 'graphs', 'compact'],
+  media: ['cover', 'vinyl', 'compact', 'minimal'],
+  visualizer: ['bars', 'mirror', 'ring', 'wave']
+};
+const TILE_TYPES = ['clock', 'date', 'cpu', 'ram', 'net', 'uptime', 'text', 'countdown', 'battery', 'weather', 'media', 'disk', 'gpu'];
 const THEMES = ['midnight', 'graphite', 'aurora', 'oled', 'paper'];
-const BUTTON_STYLES = ['glass', 'solid', 'neon', 'outline', 'gradient'];
+const BUTTON_STYLES = ['glass', 'solid', 'flat', 'crystal', 'neon', 'outline', 'gradient', 'aurora', 'minimal', 'retro', 'soft', 'cyber', 'pastel', 'mono'];
 const SHAPES = ['squircle', 'rounded', 'circle', 'square'];
 const STATE_BINDS = ['', 'obs.record', 'obs.stream', 'obs.replay', 'obs.virtualcam', 'obs.studiomode', 'obs.scene', 'obs.mute'];
 
@@ -44,7 +53,11 @@ const DEFAULT_SETTINGS = Object.freeze({
   // OBS
   obsHost: '127.0.0.1', obsPort: 4455,
   // desligar
-  offSeconds: 3, autoOffOnLock: true, deckOff: false
+  offSeconds: 3, autoOffOnLock: true, deckOff: false,
+  // clima (Open-Meteo, sem chave)
+  weatherCity: '', weatherLat: null, weatherLon: null, weatherUnit: 'c',
+  // troca automática de páginas quando ninguém mexe no celular
+  rotateOn: false, rotateSec: 15, rotateFx: 'fade'
 });
 
 function uid(prefix) { return (prefix || '') + crypto.randomBytes(5).toString('hex'); }
@@ -53,6 +66,7 @@ function str(v, max, def) { return typeof v === 'string' ? v.slice(0, max == nul
 function oneOf(v, list, def) { return list.includes(v) ? v : def; }
 function int(v, min, max, def) { const n = Math.round(Number(v)); return v !== null && v !== '' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; }
 function bool(v, def) { return typeof v === 'boolean' ? v : def; }
+function num(v, min, max, def) { const n = Number(v); return v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; }
 function hex(v, def) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : def; }
 function id(v, prefix) { return typeof v === 'string' && /^[a-z0-9_-]{2,40}$/i.test(v) ? v : uid(prefix); }
 function genKey() { return crypto.randomBytes(6).toString('hex'); }
@@ -78,8 +92,13 @@ function sanitizeSettings(raw) {
     nightFrom: int(r.nightFrom, 0, 23, d.nightFrom), nightTo: int(r.nightTo, 0, 23, d.nightTo), nightDim: int(r.nightDim, 0, 90, d.nightDim),
     obsHost: /^[a-z0-9.\-:[\]]{1,100}$/i.test(r.obsHost || '') ? r.obsHost : d.obsHost,
     obsPort: int(r.obsPort, 1, 65535, d.obsPort),
-    offSeconds: int(r.offSeconds, 0, 30, d.offSeconds)
+    offSeconds: int(r.offSeconds, 0, 30, d.offSeconds),
+    weatherCity: str(r.weatherCity, 80),
+    weatherLat: num(r.weatherLat, -90, 90, null), weatherLon: num(r.weatherLon, -180, 180, null),
+    weatherUnit: oneOf(r.weatherUnit, ['c', 'f'], d.weatherUnit),
+    rotateSec: int(r.rotateSec, 5, 600, d.rotateSec), rotateFx: oneOf(r.rotateFx, ['fade', 'zoom', 'slide'], d.rotateFx)
   });
+  if (out.weatherLat == null || out.weatherLon == null) { out.weatherLat = null; out.weatherLon = null; }
   return out;
 }
 
@@ -152,6 +171,16 @@ function sanitizeTile(raw) {
   return { id: id(r.id, 't'), type: oneOf(r.type, TILE_TYPES, 'clock'), w: int(r.w, 1, 4, 1), h: int(r.h, 1, 4, 1), text: str(r.text, 200), target: str(r.target, 40), color: hex(r.color, '') };
 }
 
+// opções das páginas animadas (cada tipo usa só as que fazem sentido)
+function sanitizePageOpts(raw) {
+  const r = isObj(raw) ? raw : {};
+  return {
+    seconds: bool(r.seconds, true), h24: bool(r.h24, true), date: bool(r.date, true),
+    days: oneOf(Number(r.days), [3, 5, 7], 5), controls: bool(r.controls, true), blur: bool(r.blur, true),
+    color: hex(r.color, ''), sens: int(r.sens, 20, 300, 100)
+  };
+}
+
 function sanitizePage(raw, i) {
   const r = isObj(raw) ? raw : {};
   const type = oneOf(r.type, PAGE_TYPES, 'buttons');
@@ -159,8 +188,11 @@ function sanitizePage(raw, i) {
   if (type === 'buttons') {
     const list = Array.isArray(r.buttons) ? r.buttons.slice(0, MAX_BUTTONS) : [];
     page.buttons = list.map(sanitizeButton);
-  } else {
+  } else if (type === 'dashboard') {
     page.tiles = (Array.isArray(r.tiles) ? r.tiles.slice(0, 24) : []).map(sanitizeTile);
+  } else {
+    page.style = oneOf(r.style, PAGE_STYLES[type], PAGE_STYLES[type][0]);
+    page.opts = sanitizePageOpts(r.opts);
   }
   return page;
 }
@@ -206,8 +238,10 @@ function defaultPage() {
 
 function defaultConfig() {
   const home = defaultPage();
-  const dash = { id: uid('p'), name: 'Painel', type: 'dashboard', tiles: [{ type: 'clock', w: 2, h: 2 }, { type: 'cpu' }, { type: 'ram' }, { type: 'net', w: 2 }, { type: 'uptime' }, { type: 'date' }] };
-  const prof = { id: 'default', name: 'Padrão', match: [], pages: [home, dash] };
+  const dash = { id: uid('p'), name: 'Painel', type: 'dashboard', tiles: [{ type: 'clock', w: 2, h: 2 }, { type: 'weather', w: 2, h: 2 }, { type: 'cpu' }, { type: 'ram' }, { type: 'media', w: 2 }, { type: 'net', w: 2 }, { type: 'date' }, { type: 'disk' }] };
+  const clock = { id: uid('p'), name: 'Relógio', type: 'clock', style: 'digital' };
+  const media = { id: uid('p'), name: 'Tocando agora', type: 'media', style: 'cover' };
+  const prof = { id: 'default', name: 'Padrão', match: [], pages: [home, dash, media, clock] };
   return sanitizeConfig({ version: SCHEMA_VERSION, settings: {}, profiles: [prof], activeProfile: 'default', counters: {} });
 }
 
@@ -242,6 +276,6 @@ function sanitizeConfig(raw) {
 }
 
 module.exports = {
-  SCHEMA_VERSION, ACTION_TYPES, MEDIA_KEYS, OBS_CMDS, TILE_TYPES, THEMES, BUTTON_STYLES, SHAPES, STATE_BINDS, DEFAULT_SETTINGS,
+  SCHEMA_VERSION, ACTION_TYPES, MEDIA_KEYS, OBS_CMDS, TILE_TYPES, PAGE_TYPES, PAGE_STYLES, THEMES, BUTTON_STYLES, SHAPES, STATE_BINDS, DEFAULT_SETTINGS,
   uid, sanitizeConfig, sanitizeSettings, sanitizeAction, sanitizeButton, sanitizePage, sanitizeProfile, defaultConfig, migrate
 };

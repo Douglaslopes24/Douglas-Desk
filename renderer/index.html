@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src file:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src file:; frame-src http://localhost:* http://127.0.0.1:*; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Douglas Desk</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -47,7 +47,7 @@
           <div id="device" class="device">
             <div id="preview" class="pv-grid"></div>
           </div>
-          <p class="hint">Arraste para trocar de lugar · Ctrl+C / Ctrl+V copiam botões · Delete apaga · Alt+arrastar duplica</p>
+          <p class="hint" id="editHint">Arraste para trocar de lugar · Ctrl+C / Ctrl+V copiam botões · Delete apaga · Alt+arrastar duplica</p>
         </div>
         <aside id="inspector" class="inspector"></aside>
       </div>

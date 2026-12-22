@@ -30,10 +30,29 @@ O instalador não é assinado digitalmente: na primeira vez, o Windows SmartScre
 | **Botões liga/desliga com estado real** | O botão “Gravar” fica vermelho quando o OBS *realmente* está gravando (eventos do OBS em tempo real), mesmo que você tenha começado pelo próprio OBS. |
 | **Toque longo** | Cada botão pode ter uma segunda ação ao segurar. |
 | **Pastas** | Páginas escondidas que abrem por um botão, com “Voltar”. |
-| **Painel ao vivo** | Páginas com CPU, memória (com gráfico), rede, tempo ligado, relógio, data, contagem regressiva e bateria do celular. |
+| **Tipos de página** | Ao criar uma página você escolhe: **Botões**, **Painel de widgets**, **Relógio**, **Clima agora**, **Previsão da semana**, **Monitor do PC**, **Tocando agora** ou **Visualizador de áudio**. Cada uma tem vários estilos (veja abaixo) e uma prévia ao vivo no editor. |
+| **Painel de widgets** | Blocos de clima, música tocando, CPU, memória, GPU, disco, rede, tempo ligado, relógio, data, contagem regressiva, texto e bateria do celular, no tamanho que quiser. |
+| **Troca automática** | Passa sozinho pelas páginas a cada N segundos quando ninguém mexe, com efeito de esmaecer, zoom ou deslizar. |
+| **14 estilos de botão** | Vidro, Sólido 3D, Plano, Cristal, Neon, Contorno, Gradiente, Aurora, Minimalista, Retrô, Suave, Cyber, Pastel e Mono. |
 | **Segurança** | PIN por botão (hash scrypt, bloqueio progressivo após 5 erros), confirmação no celular, comandos de terminal desativados por padrão, senhas no cofre do sistema (DPAPI). |
 | **Editor visual** | Arrastar e soltar, Alt+arrastar duplica, Ctrl+C/V entre páginas, desfazer/refazer, gravação de atalhos apertando as teclas, ícones (emoji, 67 ícones vetoriais, imagem, texto, ícone do site, ícone do programa). |
 | **Salvamento automático** | Cada mudança chega ao celular em ~0,3 s. Gravação atômica + backup diário (últimos 5). |
+
+### Páginas e estilos
+
+| Página | Estilos | Opções |
+|---|---|---|
+| Relógio | Digital, Ponteiros, Flip, Neon, Fino, Por extenso (“São duas e trinta e sete da madrugada”) | segundos, 24 h, data, cor |
+| Clima agora | Céu animado (sol, nuvens, chuva, neve, raios, estrelas à noite), Cartão, Minimalista, Por hora | cidade, °C/°F |
+| Previsão da semana | Cartões, Lista (faixa de mínima/máxima), Gráfico | 3, 5 ou 7 dias |
+| Monitor do PC | Medidores, Barras (com cada núcleo), Gráficos, Compacto | CPU, memória, GPU NVIDIA, disco, rede, tempo ligado |
+| Tocando agora | Capa grande, Disco de vinil (gira enquanto toca), Compacto, Minimalista | botões de controle, fundo com a capa desfocada |
+| Visualizador de áudio | Barras, Espelhado, Anel, Onda | sensibilidade, cor |
+
+- **Clima**: Open-Meteo, grátis e sem cadastro. Escolha a cidade em *Ajustes › Clima*.
+- **Tocando agora**: lê o que está tocando no Windows (Spotify, navegador, YouTube Music, players do sistema) com capa, tempo e botões de controle.
+- **Visualizador**: capta o som que sai do PC (Windows) só enquanto a página está aberta no celular.
+- Não foram incluídos: redes sociais, Discord, vídeo do YouTube e caixa de som.
 
 ### Ações disponíveis
 
@@ -77,7 +96,7 @@ Para mexer só no painel do celular, sem Electron (as ações aparecem no termin
 npm run server
 ```
 
-e abra `http://localhost:8765/` no navegador.
+e abra `http://localhost:8765/` no navegador. Com `node scripts/dev-server.js --demo` o clima, a música e o som são de mentira, para ver as páginas animadas sem internet nem player.
 
 ### Compilar o app Android
 
@@ -109,13 +128,16 @@ src/core/desk.js      Núcleo: liga tudo; não depende do Electron (testável em
 src/core/server.js    HTTP + WebSocket do painel; token por sessão, chave/cookie no Wi-Fi, CSP rígida
 src/core/adb.js       Vários celulares, túnel reverso, navegador, bateria, pareamento Wi-Fi
 src/core/actions/     Motor de ações (registro de tipos, macros canceláveis)
-src/core/platform/    Teclado: PowerShell persistente com SendInput (Windows), osascript (macOS), xdotool (Linux)
+src/core/platform/    Teclado: SendInput via FFI (Windows), osascript (macOS), xdotool (Linux)
+src/core/weather.js   Clima e previsão (Open-Meteo)
+src/core/media.js     O que está tocando (Windows: SMTC numa thread separada; Linux: playerctl)
+src/core/metrics.js   CPU por núcleo, memória, GPU (nvidia-smi), disco e rede
 src/core/obs.js       obs-websocket v5 persistente com eventos e reconexão
 src/core/profiles.js  Troca automática de perfil pelo programa em primeiro plano
 src/core/schema.js    Modelo da configuração: validação de tudo que entra + migração de versões
-deck/                 Painel do celular (PWA)
+deck/                 Painel do celular (PWA); deck/scenes.js desenha as páginas animadas
 renderer/             Editor do PC
-test/                 21 testes (node:test), incluindo um OBS falso e o servidor real
+test/                 34 testes (node:test), incluindo um OBS falso e o servidor real
 ```
 
 ## Como ele se compara ao app de referência
@@ -136,7 +158,8 @@ Este projeto foi feito a partir da análise do instalador **Xerife Deck 1.11.5**
 | Comandos de terminal | Sempre disponíveis | **Desligados por padrão** |
 | Editor | Formulários | **Arrastar e soltar**, desfazer/refazer, copiar/colar, gravar atalho |
 | Configuração | Gravação direta | Gravação **atômica** + backups diários + migração |
-| Testes | — | **21 testes automatizados** |
+| Tipos de página | Botões, relógio, clima, previsão, hardware, mídia, visualizador e outros | Botões, widgets, relógio (6 estilos), clima (4), previsão (3), monitor (4), tocando agora (4), visualizador (4), com **prévia ao vivo** no editor |
+| Testes | — | **34 testes automatizados** |
 | Sistemas | Windows | Windows (completo), macOS/Linux (núcleo) |
 
 Recursos do original que ficaram de fora desta versão: celular como caixa de som (áudio do PC), Spotify, Discord, clima, redes sociais e vídeo do YouTube.

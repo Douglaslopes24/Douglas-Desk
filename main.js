@@ -2,7 +2,7 @@
 // Douglas Desk — processo principal do Electron: janela do editor, bandeja e ponte segura (IPC) com o núcleo.
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, safeStorage, powerMonitor, net } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, safeStorage, powerMonitor, net, session, desktopCapturer } = require('electron');
 const QRCode = require('qrcode');
 const pkg = require('./package.json');
 const { Desk } = require('./src/core/desk');
@@ -33,7 +33,7 @@ function boot() {
     win = new BrowserWindow({
       width: 1280, height: 800, minWidth: 1040, minHeight: 660, show: false, frame: false, backgroundColor: '#0B0B12',
       title: 'Douglas Desk', icon: asset('icon.png'),
-      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false }
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: false }
     });
     win.removeMenu();
     win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -109,6 +109,10 @@ function boot() {
     h('log:get', () => desk.log.slice());
 
     h('phone:open', (e, serial) => desk.sendToPhone(serial));
+    h('weather:search', async (e, q) => { try { return { ok: true, results: await desk.weather.search(String(q || '')) }; } catch (err) { return { ok: false, error: 'Sem conexão com o serviço de clima' }; } });
+    h('weather:get', () => desk.weather.snapshot());
+    h('weather:refresh', () => desk.weather.refresh());
+    h('audio:want', () => ({ on: desk.audioWanted, supported: process.platform === 'win32' }));
     h('app:install', (e, serial) => desk.installApp(serial ? String(serial) : ''));
     h('power:toggle', () => desk.togglePower());
     h('adb:restart', async () => { await desk.adb.restartServer(); return desk.adb.snapshot(); });
@@ -191,6 +195,14 @@ function boot() {
       apkPath: [path.join(process.resourcesPath || '', 'android', 'DouglasDesk.apk'), path.join(__dirname, 'android-dist', 'DouglasDesk.apk')].find((f) => fs.existsSync(f)) || '',
       selfProcess: path.basename(process.execPath).toLowerCase(),
       fetchFn: (u, o) => net.fetch(u, o),
+      // capa do que está tocando -> JPEG pequeno (o Windows às vezes entrega BMP de 1 MB)
+      encodeImage: (buf, decodeBmp) => {
+        const bmp = decodeBmp(buf);
+        let img = bmp ? nativeImage.createFromBitmap(bmp.bgra, { width: bmp.width, height: bmp.height }) : nativeImage.createFromBuffer(buf);
+        if (img.isEmpty()) return null;
+        if (img.getSize().width > 512) img = img.resize({ width: 512, quality: 'good' });
+        return img.toJPEG(85);
+      },
       adbCandidates: [
         path.join(process.resourcesPath || '', 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb'),
         path.join(__dirname, 'vendor', 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb'),
@@ -204,6 +216,16 @@ function boot() {
     desk.on('profile', (id, fg) => send('ev:profile', { id, fg }));
     desk.on('config', (what) => send('ev:config', what));
     desk.on('sound', (s) => send('ev:sound', { url: require('url').pathToFileURL(s.file).href, vol: s.vol }));
+    desk.on('weather', (w) => send('ev:weather', w));
+    // visualizador de áudio: a janela do editor capta o som que sai do PC (loopback do Windows) e manda as bandas
+    desk.on('audio-want', (on) => send('ev:audio', { on, supported: process.platform === 'win32' }));
+    ipcMain.on('audio:bands', (e, b) => { if (win && e.sender === win.webContents) desk.pushAudio(b); });
+    if (process.platform === 'win32') {
+      session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
+        if (!win || req.frame !== win.webContents.mainFrame) return cb({});
+        desktopCapturer.getSources({ types: ['screen'] }).then((src) => cb(src[0] ? { video: src[0], audio: 'loopback' } : {})).catch(() => cb({}));
+      });
+    }
 
     // bloqueou o PC: desliga o painel; desbloqueou: liga de novo (só se foi o automático que desligou)
     let autoOff = false;

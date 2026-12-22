@@ -12,14 +12,16 @@ const fs = require('fs');
 const { ActionEngine } = require('./actions/engine');
 const { Obs } = require('./obs');
 const { Metrics } = require('./metrics');
+const { Weather } = require('./weather');
+const { Media } = require('./media');
 const { ProfileWatcher } = require('./profiles');
 const { createInput } = require('./platform');
 const { Pin } = require('./secrets');
 
-const PUBLIC_SETTINGS = ['cols', 'rows', 'theme', 'buttonStyle', 'shape', 'accent', 'showLabels', 'labelSize', 'haptics', 'adaptiveGrid', 'swipe', 'dimAfterSec', 'nightOn', 'nightFrom', 'nightTo', 'nightDim'];
+const PUBLIC_SETTINGS = ['cols', 'rows', 'theme', 'buttonStyle', 'shape', 'accent', 'showLabels', 'labelSize', 'haptics', 'adaptiveGrid', 'swipe', 'dimAfterSec', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'rotateOn', 'rotateSec', 'rotateFx', 'weatherUnit'];
 
 class Desk extends EventEmitter {
-  constructor({ dataDir, shell, secrets, input, adbCandidates, fetchFn, platform, selfProcess, version, apkPath, discoveryPort }) {
+  constructor({ dataDir, shell, secrets, input, adbCandidates, fetchFn, platform, selfProcess, version, apkPath, discoveryPort, encodeImage, mediaRun }) {
     super();
     this.dataDir = dataDir; this.platform = platform || process.platform; this.version = version || '0.0.0';
     this.apkPath = apkPath || '';
@@ -31,6 +33,9 @@ class Desk extends EventEmitter {
     this.input = input || createInput({ dir: path.join(dataDir, 'tools'), platform: this.platform });
     this.obs = new Obs({ getConn: () => ({ host: this.store.settings().obsHost, port: this.store.settings().obsPort, password: this.secrets.get('obs', 'password') }) });
     this.metrics = new Metrics({ platform: this.platform });
+    this.weather = new Weather({ fetchFn, getPlace: () => { const s = this.store.settings(); return { lat: s.weatherLat, lon: s.weatherLon, unit: s.weatherUnit, city: s.weatherCity }; } });
+    this.media = new Media({ platform: this.platform, encodeImage, run: mediaRun });
+    this.audioWanted = false;
     this.adb = new AdbManager({ candidates: adbCandidates || [] });
     this.log = [];
     this.toggles = new Map();    // estado das alternâncias sem vínculo (id do botão -> ligado?)
@@ -50,12 +55,14 @@ class Desk extends EventEmitter {
   async start({ adb = true, watch = true } = {}) {
     this.store.load();
     const s = this.store.settings();
-    this.server = new DeckServer({ port: s.port, getLan: () => ({ enabled: this.store.settings().lanEnabled, key: this.store.settings().lanKey }), getInfo: () => this.info(), getApk: () => this.apk() });
+    this.server = new DeckServer({ port: s.port, getLan: () => ({ enabled: this.store.settings().lanEnabled, key: this.store.settings().lanKey }), getInfo: () => this.info(), getApk: () => this.apk(), getCover: () => this.media.cover });
     this._wireServer();
     await this.server.start();
     this.store.on('change', (what) => this._onStore(what));
     this.obs.on('state', () => { this._pushState(); this.emit('obs', this.obs.snapshot()); });
     this.metrics.on('sample', (m) => this.server.broadcast({ t: 'metrics', m }));
+    this.weather.on('update', (w) => { this.server.broadcast({ t: 'weather', w }); this.emit('weather', w); });
+    this.media.on('update', (m) => this.server.broadcast({ t: 'media', m }));
     this.watcher.on('switched', (id, fg) => this.emit('profile', id, fg));
     this.adb.on('connected', (d) => this._onPhone(d).catch(() => { /* */ }));
     this.adb.on('change', (snap) => this.emit('adb', snap));
@@ -72,7 +79,7 @@ class Desk extends EventEmitter {
   async _syncDiscovery() { if (this.store.settings().lanEnabled) await this.discovery.start(); else this.discovery.stop(); }
 
   async stop() {
-    this.adb.stop(); this.watcher.stop(); this.discovery.stop(); this.metrics.stop(); this.obs.want(false); this.actions.cancelAll();
+    this.adb.stop(); this.watcher.stop(); this.discovery.stop(); this.metrics.stop(); this.weather.stop(); this.media.stop(); this.obs.want(false); this.actions.cancelAll();
     try { this.input.stop(); } catch (_) { /* */ }
     if (this.server) await this.server.stop();
     try { this.store.flush(); } catch (_) { /* */ }
@@ -91,6 +98,7 @@ class Desk extends EventEmitter {
       pages: prof.pages.map((pg) => {
         const base = { id: pg.id, name: pg.name, type: pg.type, hidden: pg.hidden, cols: pg.cols, rows: pg.rows };
         if (pg.type === 'dashboard') return Object.assign(base, { tiles: pg.tiles });
+        if (pg.type !== 'buttons') return Object.assign(base, { style: pg.style, opts: pg.opts });
         // o celular nunca recebe o conteúdo das ações (caminhos, comandos, senhas de webhook...)
         return Object.assign(base, {
           buttons: pg.buttons.map((b) => b && {
@@ -129,6 +137,8 @@ class Desk extends EventEmitter {
       const lan = this.store.settings().lanEnabled; const want = lan ? '0.0.0.0' : '127.0.0.1';
       if (this.server && this.server.host !== want) this.server.restart().then(() => this._reverseAll()).catch(() => { /* */ });
       this._syncDiscovery().catch(() => { /* */ });
+      const s = this.store.settings(); const wk = s.weatherLat + ',' + s.weatherLon + ',' + s.weatherUnit;
+      if (wk !== this._weatherKey) { const first = this._weatherKey == null; this._weatherKey = wk; if (!first || this.weather.timer) this.weather.refresh().catch(() => { /* */ }); }
     }
     this._pushConfig(); this._syncServices();
     this.emit('config', what);
@@ -140,8 +150,17 @@ class Desk extends EventEmitter {
     const buttons = prof.pages.flatMap((p) => p.buttons || []).filter(Boolean);
     const needObs = buttons.some((b) => b.action.type === 'obs' || (b.toggle.enabled && b.toggle.bind.startsWith('obs.')) || (b.action.type === 'macro' && b.action.steps.some((s) => s.type === 'obs')));
     this.obs.want(needObs && clients > 0);
-    const needMetrics = clients > 0 && prof.pages.some((p) => p.type === 'dashboard');
+    const has = (fn) => clients > 0 && prof.pages.some(fn);
+    const tiles = (p, types) => p.type === 'dashboard' && p.tiles.some((t) => types.includes(t.type));
+    const needMetrics = has((p) => p.type === 'hardware' || tiles(p, ['cpu', 'ram', 'net', 'uptime', 'disk', 'gpu']));
     if (needMetrics && !this.metrics.running()) this.metrics.start(); else if (!needMetrics && this.metrics.running()) this.metrics.stop();
+    this.weather.want(has((p) => p.type === 'weather' || p.type === 'forecast' || tiles(p, ['weather'])));
+    const needMedia = has((p) => p.type === 'media' || tiles(p, ['media']));
+    if (needMedia && !this.media.running()) this.media.start(); else if (!needMedia && this.media.running()) this.media.stop();
+    // som do PC para o visualizador: só enquanto alguém está olhando essa página
+    const vis = new Set(prof.pages.filter((p) => p.type === 'visualizer').map((p) => p.id));
+    const wantAudio = !!this.server && vis.size > 0 && Array.from(this.server.clients.values()).some((c) => vis.has(c.page));
+    if (wantAudio !== this.audioWanted) { this.audioWanted = wantAudio; this.emit('audio-want', wantAudio); }
   }
 
   // ---------- mensagens do celular ----------
@@ -151,15 +170,29 @@ class Desk extends EventEmitter {
     srv.on_('hello', (c, m) => {
       c.deviceId = typeof m.deviceId === 'string' ? m.deviceId.slice(0, 40) : '';
       if (typeof m.name === 'string' && m.name.trim()) c.name = m.name.trim().slice(0, 40);
-      c.w = Number(m.w) || 0; c.h = Number(m.h) || 0;
+      c.w = Number(m.w) || 0; c.h = Number(m.h) || 0; c.preview = !!m.preview;
       this.emit('clients', srv.list());
       const off = this.store.settings().deckOff;
-      return { ok: true, config: this.publicConfig(), state: this.buttonStates(), metrics: this.metrics.latest, off: !!off, pin: this.pin.has() };
+      return { ok: true, config: this.publicConfig(), state: this.buttonStates(), metrics: this.metrics.latest, weather: this.weather.snapshot(), media: this.media.snapshot(), off: !!off && !c.preview, pin: this.pin.has() };
     });
-    srv.on_('page', (c, m) => { c.page = typeof m.page === 'string' ? m.page.slice(0, 40) : ''; this.emit('clients', srv.list()); return null; });
+    srv.on_('page', (c, m) => { c.page = typeof m.page === 'string' ? m.page.slice(0, 40) : ''; this._syncServices(); this.emit('clients', srv.list()); return null; });
+    // controles da página "Tocando agora"
+    srv.on_('mkey', async (c, m) => {
+      if (!['playpause', 'next', 'prev', 'volup', 'voldown', 'mute', 'stop'].includes(m.key)) return { ok: false, error: 'Tecla inválida' };
+      const r = await this.actions.run({ type: 'media', key: m.key }, { key: 'media', deviceId: c.deviceId });
+      return { ok: !!r.ok, error: r.error || '' };
+    });
     srv.on_('press', (c, m) => this.press(c, m));
     srv.on_('profile', (c, m) => this.setProfile(String(m.id || ''), true));
     srv.on_('cancelOff', () => this.cancelPowerOff());
+  }
+
+  // bandas de áudio (0..255) vindas da janela do PC; vão só para quem está no visualizador
+  pushAudio(bands) {
+    if (!this.server || !this.audioWanted || !Array.isArray(bands)) return;
+    const b = bands.slice(0, 64).map((v) => Math.max(0, Math.min(255, v | 0)));
+    const vis = new Set(this.profile().pages.filter((p) => p.type === 'visualizer').map((p) => p.id));
+    this.server.broadcast({ t: 'audio', b }, (c) => vis.has(c.page));
   }
 
   async press(client, m) {

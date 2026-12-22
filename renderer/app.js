@@ -629,6 +629,7 @@
   api.on('ev:power', (p) => { if (state) { state.power = p; renderStatus(); } });
   api.on('ev:obs', (o) => { if (state) state.obs = o; });
   api.on('ev:log', (e) => { log.unshift(e); if (log.length > 100) log.pop(); if ($('v-activity').classList.contains('on')) renderActivity(); });
+  api.on('ev:sound', (s) => { try { const a = new Audio(s.url); a.volume = Math.max(0, Math.min(1, s.vol)); a.play().catch(() => toast('Não consegui tocar o som', true)); } catch (_) { /* */ } });
   api.on('ev:press', (p) => { if (!p.ok) toast((p.label || 'Botão') + ': ' + (p.error || 'falhou'), true); });
   api.on('ev:profile', async (p) => { cfg.activeProfile = p.id; if (state) state.lastForeground = p.fg; const prof = cfg.profiles.find((x) => x.id === p.id); toast('Perfil: ' + (prof ? prof.name : p.id)); if ($('v-profiles').classList.contains('on')) renderProfiles(); else if ($('v-editor').classList.contains('on')) renderEditor(); });
   setInterval(() => { if (document.visibilityState === 'visible') refreshState(); }, 4000);

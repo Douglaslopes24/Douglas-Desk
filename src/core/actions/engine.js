@@ -147,10 +147,9 @@ class ActionEngine {
 
     this.register('sound', (a) => {
       if (!a.file) return { ok: false, error: 'Escolha o arquivo de som' };
-      if (this.platform === 'win32') {
-        const ps = "Add-Type -AssemblyName PresentationCore; $p = New-Object System.Windows.Media.MediaPlayer; $p.Open([uri]$env:DD_SND); $p.Volume = [double]$env:DD_VOL; $p.Play(); Start-Sleep -Milliseconds 400; while ($p.NaturalDuration.HasTimeSpan -eq $false) { Start-Sleep -Milliseconds 100 }; Start-Sleep -Seconds ([math]::Ceiling($p.NaturalDuration.TimeSpan.TotalSeconds))";
-        return this._spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: Object.assign({}, process.env, { DD_SND: a.file, DD_VOL: String((a.volume == null ? 100 : a.volume) / 100) }) });
-      }
+      // no app (Electron) o som toca na própria janela, sem abrir outro programa
+      if (this.hooks.playSound) return this.hooks.playSound(a.file, (a.volume == null ? 100 : a.volume) / 100);
+      if (this.platform === 'win32') return { ok: false, error: 'Som indisponível' };
       return this.platform === 'darwin' ? this._spawn('afplay', ['-v', String((a.volume == null ? 100 : a.volume) / 100), a.file]) : this._spawn('paplay', [a.file]);
     });
 

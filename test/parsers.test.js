@@ -43,3 +43,21 @@ test('perfil automático: por processo e por título', () => {
 test('argumentos com aspas', () => {
   assert.deepStrictEqual(splitArgs('--a "b c" d'), ['--a', 'b c', 'd']);
 });
+
+test('Windows: SendInput direto, sem PowerShell', async () => {
+  const { WindowsInput, chordEvents, textEvents } = require('../src/core/platform');
+  const sent = [];
+  const lib = { ptrSize: 8, SendInput: (n, buf, size) => { assert.strictEqual(size, 40); assert.strictEqual(buf.length, n * 40); for (let i = 0; i < n; i++) sent.push([buf.readUInt16LE(i * 40 + 8), buf.readUInt16LE(i * 40 + 10), buf.readUInt32LE(i * 40 + 12)]); return n; } };
+  const w = new WindowsInput({ lib });
+  assert.deepStrictEqual(await w.hotkey('ctrl+shift+m'), { ok: true });
+  assert.deepStrictEqual(sent.map((s) => s[2] & 2), [0, 0, 0, 2, 2, 2]); // 3 desce, 3 sobe (ordem inversa)
+  assert.strictEqual(sent[3][0], sent[2][0]);
+  sent.length = 0; await w.type('oi\n😀');
+  assert.deepStrictEqual(sent.map((s) => s[1]).filter(Boolean), [0x6f, 0x6f, 0x69, 0x69, 0xd83d, 0xd83d, 0xde00, 0xde00]);
+  assert.strictEqual(chordEvents([0x5b + 256])[0].flags, 1); // tecla estendida
+  assert.strictEqual(textEvents('a\r\nb').length, 6);
+  const blocked = new WindowsInput({ lib: { ptrSize: 8, SendInput: () => 0 } });
+  assert.strictEqual((await blocked.hotkey('a')).ok, false);
+  const src = require('fs').readFileSync(require.resolve('../src/core/platform'), 'utf8');
+  assert.ok(!/powershell\.exe/i.test(src), 'nada de PowerShell para teclas');
+});

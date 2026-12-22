@@ -189,8 +189,8 @@ async function downloadPlatformTools(destDir, { fetchFn, platform } = {}) {
   const r = await (fetchFn || fetch)(url);
   if (!r.ok) throw new Error('Download falhou: HTTP ' + r.status);
   fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
-  const q = (s) => "'" + s.replace(/'/g, "''") + "'";   // aspas do PowerShell
-  if (plat === 'win32') await defaultExec('powershell.exe', ['-NoProfile', '-Command', 'Expand-Archive -Force -LiteralPath ' + q(zip) + ' -DestinationPath ' + q(destDir)], { timeout: 120000 });
+  // Windows 10/11 já trazem o tar.exe, que abre .zip
+  if (plat === 'win32') await defaultExec(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', destDir], { timeout: 120000 });
   else await defaultExec('unzip', ['-o', zip, '-d', destDir], { timeout: 120000 });
   try { fs.unlinkSync(zip); } catch (_) { /* */ }
   const exe = path.join(destDir, 'platform-tools', plat === 'win32' ? 'adb.exe' : 'adb');

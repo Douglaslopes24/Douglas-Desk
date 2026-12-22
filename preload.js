@@ -8,7 +8,7 @@ const INVOKE = new Set([
   'pin:set', 'obs:password', 'obs:test', 'obs:scenes', 'obs:inputs', 'pick:app', 'pick:image', 'pick:sound', 'icon:favicon',
   'config:export', 'config:import', 'open:external', 'open:data'
 ]);
-const EVENTS = new Set(['ev:adb', 'ev:clients', 'ev:log', 'ev:obs', 'ev:power', 'ev:press', 'ev:profile', 'ev:config', 'win:max']);
+const EVENTS = new Set(['ev:adb', 'ev:clients', 'ev:log', 'ev:obs', 'ev:power', 'ev:press', 'ev:profile', 'ev:config', 'ev:sound', 'win:max']);
 
 contextBridge.exposeInMainWorld('dd', {
   invoke: (ch, ...args) => (INVOKE.has(ch) ? ipcRenderer.invoke(ch, ...args) : Promise.reject(new Error('canal não permitido: ' + ch))),

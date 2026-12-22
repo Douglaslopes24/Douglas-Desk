@@ -38,7 +38,7 @@ class Desk extends EventEmitter {
     this.closing = null;
     this.actions = new ActionEngine({
       input: this.input, shell: this.shell, obs: this.obs, store: this.store, fetchFn, platform: this.platform, dir: path.join(dataDir, 'tools'),
-      hooks: { deckOff: () => this.powerOff(), setProfile: (id) => this.setProfile(id, true) },
+      hooks: { deckOff: () => this.powerOff(), setProfile: (id) => this.setProfile(id, true), playSound: this.platform === 'win32' ? (file, vol) => (this.emit('sound', { file, vol }) ? { ok: true } : { ok: false, error: 'Som indisponível' }) : null },
       log: (e) => { this.log.unshift(e); if (this.log.length > 100) this.log.pop(); this.emit('log', e); }
     });
     this.server = null;

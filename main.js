@@ -203,6 +203,7 @@ function boot() {
     for (const ev of ['adb', 'clients', 'log', 'obs', 'power', 'press']) desk.on(ev, (d) => send('ev:' + ev, ev === 'press' ? { label: d.button.label, ok: d.result.ok, error: d.result.error, device: d.device } : d));
     desk.on('profile', (id, fg) => send('ev:profile', { id, fg }));
     desk.on('config', (what) => send('ev:config', what));
+    desk.on('sound', (s) => send('ev:sound', { url: require('url').pathToFileURL(s.file).href, vol: s.vol }));
 
     // bloqueou o PC: desliga o painel; desbloqueou: liga de novo (só se foi o automático que desligou)
     let autoOff = false;

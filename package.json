@@ -16,6 +16,7 @@
     "dist:portable": "electron-builder --win portable"
   },
   "dependencies": {
+    "koffi": "^2.16.4",
     "qrcode": "^1.5.4",
     "ws": "^8.18.0"
   },
@@ -35,13 +36,20 @@
       "renderer/**",
       "deck/**",
       "assets/**",
-      "package.json"
+      "package.json",
+      "!node_modules/koffi/build/koffi/{darwin,freebsd,linux,musl,openbsd}_*/**",
+      "!node_modules/koffi/{src,doc,vendor}/**"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
     ],
     "extraResources": [
       {
         "from": "android-dist",
         "to": "android",
-        "filter": ["DouglasDesk.apk"]
+        "filter": [
+          "DouglasDesk.apk"
+        ]
       },
       {
         "from": "vendor/platform-tools",

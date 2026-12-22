@@ -1,109 +1,115 @@
 'use strict';
 // Douglas Desk — entrada no sistema (teclas, texto, programa em primeiro plano).
-// Windows: um PowerShell persistente com SendInput (sem atraso de abrir processo a cada tecla).
+// Windows: SendInput direto da user32.dll (koffi), sem abrir PowerShell.
 // macOS: osascript. Linux: xdotool.
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
-const EventEmitter = require('events');
+const { execFile } = require('child_process');
 const { parseKeys } = require('./keys');
-
-const WORKER_PS1 = String.raw`
-$ErrorActionPreference = 'SilentlyContinue'
-Add-Type -TypeDefinition @"
-using System; using System.Text; using System.Diagnostics; using System.Runtime.InteropServices; using System.Collections.Generic;
-public static class DD {
-  [StructLayout(LayoutKind.Sequential)] public struct KI { public ushort vk; public ushort scan; public uint flags; public uint time; public IntPtr extra; }
-  [StructLayout(LayoutKind.Sequential)] public struct MI { public int dx; public int dy; public uint data; public uint flags; public uint time; public IntPtr extra; }
-  [StructLayout(LayoutKind.Explicit)] public struct U { [FieldOffset(0)] public MI mi; [FieldOffset(0)] public KI ki; }
-  [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public U u; }
-  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] i, int size);
-  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  static INPUT K(ushort vk, ushort scan, uint flags) { var i = new INPUT(); i.type = 1; i.u.ki.vk = vk; i.u.ki.scan = scan; i.u.ki.flags = flags; return i; }
-  static void Send(List<INPUT> l) { SendInput((uint)l.Count, l.ToArray(), Marshal.SizeOf(typeof(INPUT))); }
-  public static void Chord(int[] c) {
-    var l = new List<INPUT>();
-    foreach (var k in c) l.Add(K((ushort)(k & 255), 0, (uint)(k >= 256 ? 1 : 0)));
-    for (int j = c.Length - 1; j >= 0; j--) l.Add(K((ushort)(c[j] & 255), 0, (uint)(2 | (c[j] >= 256 ? 1 : 0))));
-    Send(l);
-  }
-  public static void Type(string s) {
-    var l = new List<INPUT>();
-    foreach (char ch in s) {
-      if (ch == '\r') continue;
-      if (ch == '\n') { l.Add(K(13, 0, 0)); l.Add(K(13, 0, 2)); continue; }
-      l.Add(K(0, ch, 4)); l.Add(K(0, ch, 6));
-    }
-    Send(l);
-  }
-  public static string Fg() {
-    var h = GetForegroundWindow(); uint pid; GetWindowThreadProcessId(h, out pid); string name = "";
-    try { name = Process.GetProcessById((int)pid).ProcessName; } catch {}
-    var sb = new StringBuilder(512); GetWindowText(h, sb, 512);
-    return pid + "|" + name + "|" + Convert.ToBase64String(Encoding.UTF8.GetBytes(sb.ToString()));
-  }
-}
-"@
-[Console]::Out.WriteLine('READY')
-while (($line = [Console]::In.ReadLine()) -ne $null) {
-  $sp = $line.IndexOf(' '); if ($sp -lt 0) { $cmd = $line; $arg = '' } else { $cmd = $line.Substring(0, $sp); $arg = $line.Substring($sp + 1) }
-  switch ($cmd) {
-    'K' { [DD]::Chord(($arg.Split(',') | ForEach-Object { [int]$_ })) }
-    'T' { [DD]::Type([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($arg))) }
-    'F' { [Console]::Out.WriteLine('F ' + [DD]::Fg()) }
-    'Q' { exit }
-  }
-}
-`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-class WindowsInput extends EventEmitter {
-  constructor({ dir, spawnFn }) { super(); this.dir = dir; this.spawnFn = spawnFn || spawn; this.proc = null; this.waiters = []; this.buf = ''; }
-  _ensure() {
-    if (this.proc && this.proc.exitCode === null && !this.proc.killed) return this.proc;
-    fs.mkdirSync(this.dir, { recursive: true });
-    const file = path.join(this.dir, 'input-worker.ps1');
-    fs.writeFileSync(file, '\ufeff' + WORKER_PS1);
-    const p = this.spawnFn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    this.proc = p; this.buf = '';
-    p.on('error', () => { this.proc = null; });
-    p.on('exit', () => { if (this.proc === p) this.proc = null; this._flushWaiters(null); });
-    p.stdin.on('error', () => { /* worker morreu: recria no próximo uso */ });
-    p.stdout.on('data', (d) => {
-      this.buf += d.toString('utf8');
-      let i;
-      while ((i = this.buf.indexOf('\n')) >= 0) { const line = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1); this._line(line); }
-    });
-    return p;
+// Windows: chama SendInput/GetForegroundWindow da user32.dll diretamente (koffi), sem PowerShell nem script.
+const KEYEVENTF_EXTENDEDKEY = 1, KEYEVENTF_KEYUP = 2, KEYEVENTF_UNICODE = 4;
+
+// Layout de INPUT (tipo teclado) no Windows: 64 bits = 40 bytes, 32 bits = 28 bytes.
+function inputLayout(ptrSize) {
+  return ptrSize === 8 ? { size: 40, ki: 8 } : { size: 28, ki: 4 };
+}
+
+function encodeKeys(events, ptrSize) {
+  const L = inputLayout(ptrSize); const buf = Buffer.alloc(L.size * events.length);
+  events.forEach((e, i) => {
+    const o = i * L.size;
+    buf.writeUInt32LE(1, o);                    // type = INPUT_KEYBOARD
+    buf.writeUInt16LE(e.vk & 0xffff, o + L.ki); // wVk
+    buf.writeUInt16LE(e.scan & 0xffff, o + L.ki + 2); // wScan
+    buf.writeUInt32LE(e.flags >>> 0, o + L.ki + 4);   // dwFlags
+  });
+  return { buf, count: events.length, size: L.size };
+}
+
+function chordEvents(codes) {
+  const ext = (k) => (k >= 256 ? KEYEVENTF_EXTENDEDKEY : 0);
+  const down = codes.map((k) => ({ vk: k & 255, scan: 0, flags: ext(k) }));
+  const up = codes.slice().reverse().map((k) => ({ vk: k & 255, scan: 0, flags: KEYEVENTF_KEYUP | ext(k) }));
+  return down.concat(up);
+}
+
+function textEvents(text) {
+  const out = [];
+  for (const ch of String(text).replace(/\r/g, '')) {
+    if (ch === '\n') { out.push({ vk: 13, scan: 0, flags: 0 }, { vk: 13, scan: 0, flags: KEYEVENTF_KEYUP }); continue; }
+    for (let i = 0; i < ch.length; i++) { // pares substitutos (emoji) vão como duas unidades UTF-16
+      const u = ch.charCodeAt(i);
+      out.push({ vk: 0, scan: u, flags: KEYEVENTF_UNICODE }, { vk: 0, scan: u, flags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP });
+    }
   }
-  _line(line) { if (line.startsWith('F ')) { const w = this.waiters.shift(); if (w) w(line.slice(2)); } }
-  _flushWaiters(v) { const w = this.waiters; this.waiters = []; w.forEach((f) => f(v)); }
-  _write(s) { this._ensure().stdin.write(s + '\n'); }
-  warm() { try { this._ensure(); } catch (_) { /* */ } }
+  return out;
+}
+
+function loadUser32() {
+  const koffi = require('koffi');
+  const user32 = koffi.load('user32.dll'); const kernel32 = koffi.load('kernel32.dll');
+  const ptrSize = koffi.sizeof('void *');
+  return {
+    ptrSize,
+    SendInput: user32.func('uint32 __stdcall SendInput(uint32 cInputs, void *pInputs, int cbSize)'),
+    GetForegroundWindow: user32.func('void * __stdcall GetForegroundWindow()'),
+    GetWindowThreadProcessId: user32.func('uint32 __stdcall GetWindowThreadProcessId(void *hWnd, _Out_ uint32 *pid)'),
+    GetWindowTextW: user32.func('int __stdcall GetWindowTextW(void *hWnd, _Out_ void *buf, int max)'),
+    OpenProcess: kernel32.func('void * __stdcall OpenProcess(uint32 access, int inherit, uint32 pid)'),
+    QueryFullProcessImageNameW: kernel32.func('int __stdcall QueryFullProcessImageNameW(void *h, uint32 flags, _Out_ void *buf, _Inout_ uint32 *size)'),
+    CloseHandle: kernel32.func('int __stdcall CloseHandle(void *h)'),
+  };
+}
+
+class WindowsInput {
+  constructor({ lib } = {}) { this.lib = lib || null; this.error = ''; }
+  _lib() {
+    if (!this.lib) { try { this.lib = loadUser32(); } catch (e) { this.error = String(e.message || e); throw e; } }
+    return this.lib;
+  }
+  _send(events) {
+    if (!events.length) return { ok: true };
+    const L = this._lib(); const { buf, count, size } = encodeKeys(events, L.ptrSize);
+    const n = L.SendInput(count, buf, size);
+    return n === count ? { ok: true } : { ok: false, error: 'O Windows bloqueou as teclas (a janela ativa pode ser de administrador)' };
+  }
+  warm() { try { this._lib(); } catch (_) { /* */ } }
   async hotkey(spec) {
     const r = parseKeys(spec); if (r.error) return { ok: false, error: r.error };
-    for (let i = 0; i < r.chords.length; i++) { if (i) await sleep(40); this._write('K ' + r.chords[i].join(',')); }
-    return { ok: true };
+    try {
+      for (let i = 0; i < r.chords.length; i++) { if (i) await sleep(40); const x = this._send(chordEvents(r.chords[i])); if (!x.ok) return x; }
+      return { ok: true };
+    } catch (e) { return { ok: false, error: 'Falha ao enviar teclas: ' + (e.message || e) }; }
   }
-  async pressCodes(codes) { this._write('K ' + codes.join(',')); return { ok: true }; }
-  async type(text) { this._write('T ' + Buffer.from(String(text), 'utf8').toString('base64')); return { ok: true }; }
-  foreground() {
-    return new Promise((resolve) => {
-      let done = false; const t = setTimeout(() => { if (!done) { done = true; this.waiters = this.waiters.filter((w) => w !== cb); resolve(null); } }, 1500);
-      const cb = (v) => {
-        if (done) return; done = true; clearTimeout(t);
-        if (!v) return resolve(null);
-        const [pid, name, b64] = v.split('|');
-        resolve({ pid: Number(pid), process: (name || '').toLowerCase() + (name ? '.exe' : ''), title: Buffer.from(b64 || '', 'base64').toString('utf8') });
-      };
-      this.waiters.push(cb);
-      try { this._write('F'); } catch (_) { cb(null); }
-    });
+  async pressCodes(codes) { try { return this._send(chordEvents(codes)); } catch (e) { return { ok: false, error: String(e.message || e) }; } }
+  async type(text) {
+    try {
+      const ev = textEvents(text);
+      for (let i = 0; i < ev.length; i += 200) { const x = this._send(ev.slice(i, i + 200)); if (!x.ok) return x; if (i + 200 < ev.length) await sleep(5); }
+      return { ok: true };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
   }
-  stop() { try { this.proc && this.proc.stdin.write('Q\n'); } catch (_) { /* */ } try { this.proc && this.proc.kill(); } catch (_) { /* */ } this.proc = null; }
+  async foreground() {
+    try {
+      const L = this._lib(); const h = L.GetForegroundWindow(); if (!h) return null;
+      const pidOut = [0]; L.GetWindowThreadProcessId(h, pidOut); const pid = pidOut[0];
+      const tb = Buffer.alloc(1024); const tn = L.GetWindowTextW(h, tb, 512);
+      const title = tb.toString('utf16le', 0, Math.max(0, tn) * 2);
+      let processName = '';
+      const ph = L.OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, 0, pid);
+      if (ph) {
+        try {
+          const nb = Buffer.alloc(2048); const sz = [1024];
+          if (L.QueryFullProcessImageNameW(ph, 0, nb, sz)) processName = path.win32.basename(nb.toString('utf16le', 0, sz[0] * 2));
+        } finally { L.CloseHandle(ph); }
+      }
+      return { pid, process: processName.toLowerCase(), title };
+    } catch (_) { return null; }
+  }
+  stop() {}
 }
 
 const run = (file, args) => new Promise((resolve) => execFile(file, args, { timeout: 5000 }, (err, stdout) => resolve(err ? null : String(stdout))));
@@ -151,9 +157,9 @@ class LinuxInput {
 
 function createInput({ dir, platform }) {
   const p = platform || process.platform;
-  if (p === 'win32') return new WindowsInput({ dir });
+  if (p === 'win32') return new WindowsInput();
   if (p === 'darwin') return new MacInput();
   return new LinuxInput();
 }
 
-module.exports = { createInput, WindowsInput, WORKER_PS1 };
+module.exports = { createInput, WindowsInput, encodeKeys, chordEvents, textEvents };

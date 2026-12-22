@@ -24,10 +24,12 @@ const safeEq = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.fr
 function cookies(h) { const o = {}; String(h || '').split(';').forEach((p) => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); }); return o; }
 
 class DeckServer extends EventEmitter {
-  constructor({ port, getLan, rootDir }) {
+  constructor({ port, getLan, rootDir, getInfo, getApk }) {
     super();
     this.wantedPort = port || 8765; this.port = 0; this.host = '127.0.0.1';
     this.getLan = getLan || (() => ({ enabled: false, key: '' }));
+    this.getInfo = getInfo || (() => ({ desk: '', name: '' }));
+    this.getApk = getApk || (() => '');
     this.root = rootDir || ROOT;
     this.token = crypto.randomBytes(18).toString('hex');      // vale enquanto o programa estiver aberto
     this.bootId = crypto.randomBytes(6).toString('hex');
@@ -92,7 +94,15 @@ class DeckServer extends EventEmitter {
   async _http(req, res) {
     const url = new URL(req.url, 'http://x');
     if (req.method !== 'GET' && req.method !== 'HEAD') return this._send(res, 405, 'Método não permitido');
-    if (url.pathname === '/dd-ping') return this._send(res, 200, JSON.stringify({ app: 'douglas-desk', id: this.bootId }), 'application/json');
+    if (url.pathname === '/dd-ping') { const i = this.getInfo(); return this._send(res, 200, JSON.stringify({ app: 'douglas-desk', id: this.bootId, desk: i.desk, name: i.name }), 'application/json'); }
+    // o APK do app Android pode ser baixado sem a chave (é público) — só quando o acesso pela rede está ligado ou pelo USB
+    if (url.pathname === '/app.apk') {
+      const apk = this.getApk(); const local = isLoopback(req.socket.remoteAddress);
+      if (!apk || !fs.existsSync(apk) || (!local && !this.getLan().enabled)) return this._send(res, 404, 'App não disponível');
+      const st = fs.statSync(apk);
+      res.writeHead(200, { 'content-type': 'application/vnd.android.package-archive', 'content-length': st.size, 'content-disposition': 'attachment; filename="DouglasDesk.apk"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      return fs.createReadStream(apk).pipe(res);
+    }
 
     let auth = this._auth(req);
     // primeiro acesso pelo Wi-Fi: valida a chave da URL e troca por um cookie (a chave some do endereço)

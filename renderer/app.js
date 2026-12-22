@@ -463,6 +463,11 @@
       ul.appendChild(h('div', { class: 'dev' }, h('div', { class: 'ico' }, glyph(d.wifi ? 'wifi' : 'usb', 20)),
         h('div', {}, h('b', { text: d.name || d.serial }), h('small', { text: [d.android && 'Android ' + d.android, d.battery && ('🔋 ' + d.battery.level + '%' + (d.battery.charging ? ' ⚡' : ''))].filter(Boolean).join(' · ') || d.serial })),
         h('span', { class: 'tag ' + st[0], text: st[1] }),
+        d.state === 'device' && d.app ? h('span', { class: 'tag ok', title: 'App Douglas Desk instalado', text: 'App ' + d.app }) : null,
+        d.state === 'device' && state.apk && (!d.app || d.app !== info.version) ? h('button', { class: 'btn sm', onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true; b.textContent = 'Instalando…';
+          const r = await api.invoke('app:install', d.serial); toast(r.ok ? 'App instalado no celular ✓' : r.error, !r.ok); b.disabled = false; b.textContent = d.app ? 'Atualizar app' : 'Instalar app'; refreshState();
+        } }, d.app ? 'Atualizar app' : 'Instalar app') : null,
         d.state === 'device' ? h('button', { class: 'btn sm', onclick: async () => { const r = await api.invoke('phone:open', d.serial); toast(r.ok ? 'Painel aberto' : r.error, !r.ok); } }, 'Abrir painel') : null));
     }
     const cl = $('clientList'); cl.textContent = '';
@@ -474,13 +479,29 @@
         h('span', { class: 'tag ok', text: c.lan ? 'Wi-Fi' : 'USB' })));
     }
   }
+  let lanMode = 'app';
+  async function newKey() { if (!confirm('Gerar uma chave nova? Os aparelhos conectados pelo Wi-Fi precisarão escanear de novo.')) return; await api.invoke('lan:newkey'); renderLan(); }
   async function renderLan() {
     const r = await api.invoke('lan:info'); const box = $('lanBox'); box.textContent = ''; $('lanToggle').checked = r.enabled;
     if (!r.enabled) return;
     if (!r.urls.length) { box.appendChild(h('p', { class: 'muted', text: 'O PC não está em nenhuma rede.' })); return; }
-    box.appendChild(h('img', { src: r.qr, alt: 'QR code de acesso' }));
-    box.appendChild(h('div', { style: 'flex:1;min-width:0' }, h('p', { class: 'small muted', text: 'Ou digite no navegador do celular:' }), r.urls.slice(0, 3).map((u) => h('code', { text: u.url, title: u.name })),
-      h('button', { class: 'btn sm danger', onclick: async () => { if (!confirm('Gerar uma chave nova? Os aparelhos conectados pelo Wi-Fi precisarão escanear de novo.')) return; await api.invoke('lan:newkey'); renderLan(); } }, 'Gerar nova chave'),
+    const mode = lanMode;
+    box.appendChild(h('div', { style: 'width:100%' }, seg(mode, [['app', 'Aplicativo Android'], ['browser', 'Navegador']], (v) => { lanMode = v; renderLan(); })));
+    const row = h('div', { class: 'lan-box', style: 'margin-top:0' }); box.appendChild(row); box.style.flexDirection = 'column';
+    if (mode === 'app') {
+      row.appendChild(h('img', { src: r.appQr, alt: 'QR code para o app' }));
+      row.appendChild(h('div', { style: 'flex:1;min-width:0' },
+        h('p', { class: 'small', text: 'Abra o app Douglas Desk no celular e toque em “Escanear QR code”. Ele conecta sozinho e, nas próximas vezes, reconecta mesmo se o IP do PC mudar.' }),
+        h('p', { class: 'small muted', text: 'PC: ' + r.pcName }),
+        r.apkQr ? h('details', { class: 'more' }, h('summary', { text: 'Ainda não tem o app? Baixe aqui' }),
+          h('div', { class: 'row', style: 'align-items:flex-start;margin-top:8px' }, h('img', { src: r.apkQr, alt: 'QR code para baixar o app', style: 'width:120px;height:120px;border-radius:10px;background:#fff;padding:4px' }),
+            h('p', { class: 'small muted', text: 'Escaneie com a câmera do celular para baixar o DouglasDesk.apk e instale (permita “instalar apps desconhecidos”). Pelo cabo USB é mais fácil: use “Instalar app” ao lado.' }))) : null,
+        h('button', { class: 'btn sm danger', onclick: newKey }, 'Gerar nova chave')));
+      return;
+    }
+    row.appendChild(h('img', { src: r.qr, alt: 'QR code de acesso' }));
+    row.appendChild(h('div', { style: 'flex:1;min-width:0' }, h('p', { class: 'small muted', text: 'Escaneie com a câmera ou digite no navegador do celular:' }), r.urls.slice(0, 3).map((u) => h('code', { text: u.url, title: u.name })),
+      h('button', { class: 'btn sm danger', onclick: newKey }, 'Gerar nova chave'),
       h('p', { class: 'small muted', text: 'Se não abrir, libere o Douglas Desk no Firewall do Windows (rede privada).' })));
   }
   $('lanToggle').onchange = async (e) => { await api.invoke('settings:set', { lanEnabled: e.target.checked }); cfg.settings.lanEnabled = e.target.checked; setTimeout(renderLan, 300); };
@@ -536,6 +557,7 @@
       row('Girar grade com a tela', 'Em pé vira deitado automaticamente', sw('adaptiveGrid'))));
     f.appendChild(card('Celular', 'phone',
       row('Abrir painel ao conectar o cabo', null, sw('autoOpenOnPhone')),
+      row('Abrir no celular com', 'Pelo cabo USB', sel('phoneClient', [['auto', 'App, se instalado'], ['app', 'Sempre o app'], ['browser', 'Navegador']])),
       row('Tela cheia automática', 'Toca na tela depois de abrir', sw('autoFullscreenTap')),
       row('Manter a tela ligada no USB', null, sw('keepScreenOn')),
       row('Navegador do celular', null, sel('phoneBrowser', [['auto', 'Automático'], ['chrome', 'Chrome'], ['samsung', 'Samsung Internet'], ['firefox', 'Firefox'], ['edge', 'Edge']])),

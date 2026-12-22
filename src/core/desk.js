@@ -6,7 +6,9 @@ const os = require('os');
 const EventEmitter = require('events');
 const { Store } = require('./store');
 const { DeckServer } = require('./server');
-const { AdbManager } = require('./adb');
+const { AdbManager, APP_PACKAGE } = require('./adb');
+const { Discovery } = require('./discovery');
+const fs = require('fs');
 const { ActionEngine } = require('./actions/engine');
 const { Obs } = require('./obs');
 const { Metrics } = require('./metrics');
@@ -17,9 +19,11 @@ const { Pin } = require('./secrets');
 const PUBLIC_SETTINGS = ['cols', 'rows', 'theme', 'buttonStyle', 'shape', 'accent', 'showLabels', 'labelSize', 'haptics', 'adaptiveGrid', 'swipe', 'dimAfterSec', 'nightOn', 'nightFrom', 'nightTo', 'nightDim'];
 
 class Desk extends EventEmitter {
-  constructor({ dataDir, shell, secrets, input, adbCandidates, fetchFn, platform, selfProcess, version }) {
+  constructor({ dataDir, shell, secrets, input, adbCandidates, fetchFn, platform, selfProcess, version, apkPath, discoveryPort }) {
     super();
     this.dataDir = dataDir; this.platform = platform || process.platform; this.version = version || '0.0.0';
+    this.apkPath = apkPath || '';
+    this.pcName = (os.hostname() || 'PC').replace(/\.local$/, '').slice(0, 60);
     this.shell = shell || { openExternal: async () => {}, openPath: async () => '' };
     this.secrets = secrets || { available: () => false, has: () => false, get: () => '', set: () => false };
     this.pin = new Pin(this.secrets);
@@ -39,13 +43,14 @@ class Desk extends EventEmitter {
     });
     this.server = null;
     this.watcher = new ProfileWatcher({ input: this.input, store: this.store, selfProcess });
+    this.discovery = new Discovery({ port: discoveryPort, getInfo: () => this.info() });
   }
 
   // ---------- ciclo de vida ----------
   async start({ adb = true, watch = true } = {}) {
     this.store.load();
     const s = this.store.settings();
-    this.server = new DeckServer({ port: s.port, getLan: () => ({ enabled: this.store.settings().lanEnabled, key: this.store.settings().lanKey }) });
+    this.server = new DeckServer({ port: s.port, getLan: () => ({ enabled: this.store.settings().lanEnabled, key: this.store.settings().lanKey }), getInfo: () => this.info(), getApk: () => this.apk() });
     this._wireServer();
     await this.server.start();
     this.store.on('change', (what) => this._onStore(what));
@@ -58,11 +63,16 @@ class Desk extends EventEmitter {
     if (watch) this.watcher.start();
     if (this.input.warm) this.input.warm();
     this._syncServices();
+    await this._syncDiscovery();
     return this.server.port;
   }
 
+  info() { return { desk: this.store.settings().deskId, name: this.pcName, port: this.server ? this.server.port : 0 }; }
+  apk() { return this.apkPath && fs.existsSync(this.apkPath) ? this.apkPath : ''; }
+  async _syncDiscovery() { if (this.store.settings().lanEnabled) await this.discovery.start(); else this.discovery.stop(); }
+
   async stop() {
-    this.adb.stop(); this.watcher.stop(); this.metrics.stop(); this.obs.want(false); this.actions.cancelAll();
+    this.adb.stop(); this.watcher.stop(); this.discovery.stop(); this.metrics.stop(); this.obs.want(false); this.actions.cancelAll();
     try { this.input.stop(); } catch (_) { /* */ }
     if (this.server) await this.server.stop();
     try { this.store.flush(); } catch (_) { /* */ }
@@ -118,6 +128,7 @@ class Desk extends EventEmitter {
     if (what === 'settings') {
       const lan = this.store.settings().lanEnabled; const want = lan ? '0.0.0.0' : '127.0.0.1';
       if (this.server && this.server.host !== want) this.server.restart().then(() => this._reverseAll()).catch(() => { /* */ });
+      this._syncDiscovery().catch(() => { /* */ });
     }
     this._pushConfig(); this._syncServices();
     this.emit('config', what);
@@ -213,8 +224,11 @@ class Desk extends EventEmitter {
         await this.adb.ensureReverse(sr, this.server.port);
         await this.adb.wake(sr);
         const before = this.server.clientCount;
-        const r = await this.adb.launch(sr, 'http://localhost:' + this.server.port + '/', this.store.settings().phoneBrowser);
-        if (r.ok && this.store.settings().autoFullscreenTap) {
+        const dev = this.adb.devices.get(sr) || {}; const mode = this.store.settings().phoneClient;
+        const useApp = mode !== 'browser' && !!dev.app;
+        if (mode === 'app' && !dev.app) { results.push({ serial: sr, ok: false, error: 'O app Douglas Desk não está instalado neste celular' }); continue; }
+        const r = useApp ? await this.adb.launchApp(sr, this.server.port) : await this.adb.launch(sr, 'http://localhost:' + this.server.port + '/', this.store.settings().phoneBrowser);
+        if (r.ok && !useApp && this.store.settings().autoFullscreenTap) {
           const t0 = Date.now(); while (Date.now() - t0 < 12000 && this.server.clientCount <= before) await new Promise((res) => setTimeout(res, 250));
           if (this.server.clientCount > before) { await new Promise((res) => setTimeout(res, 700)); await this.adb.tapCenter(sr); }
         }
@@ -222,7 +236,7 @@ class Desk extends EventEmitter {
       } finally { this.sending.delete(sr); }
     }
     const ok = results.some((r) => r.ok);
-    return ok ? { ok: true, results } : { ok: false, error: 'Não consegui abrir o navegador no celular', results };
+    return ok ? { ok: true, results } : { ok: false, error: (results.find((r) => r.error) || {}).error || 'Não consegui abrir o painel no celular', results };
   }
 
   // ---------- liga/desliga o painel ----------
@@ -241,7 +255,7 @@ class Desk extends EventEmitter {
           try {
             await this.adb.stayAwake(d.serial, false);
             const fg = await this.adb.foregroundPackage(d.serial);
-            if (fg && (d.browsers || []).includes(fg)) await this.adb.forceStop(d.serial, fg);
+            if (fg && ((d.browsers || []).includes(fg) || fg === APP_PACKAGE)) await this.adb.forceStop(d.serial, fg);
             await this.adb.home(d.serial); await this.adb.screenOff(d.serial);
           } catch (_) { /* */ }
         }
@@ -287,12 +301,27 @@ class Desk extends EventEmitter {
     return out.sort((a, b) => a.score - b.score).map(({ name, url }) => ({ name, url }));
   }
 
+  // conteúdo do QR code lido pelo app Android
+  appPairUrl() {
+    const s = this.store.settings();
+    const hosts = this.lanUrls().map((u) => new URL(u.url).hostname).slice(0, 6);
+    return 'douglasdesk://pair?v=1&id=' + s.deskId + '&n=' + encodeURIComponent(this.pcName) + '&p=' + this.server.port + '&k=' + s.lanKey + '&h=' + hosts.join(',');
+  }
+
+  async installApp(serial) {
+    const list = serial ? [serial] : Array.from(this.adb.devices.values()).filter((d) => d.state === 'device').map((d) => d.serial);
+    if (!list.length) return { ok: false, error: 'Nenhum celular conectado por USB' };
+    if (!this.apk()) return { ok: false, error: 'O APK do app não veio com esta versão' };
+    for (const sr of list) { const r = await this.adb.installApp(sr, this.apk()); if (!r.ok) return r; }
+    return { ok: true };
+  }
+
   state() {
     return {
       version: this.version, platform: this.platform, port: this.server ? this.server.port : 0,
       adb: this.adb.snapshot(), clients: this.server ? this.server.list() : [], power: this.powerState(),
       obs: this.obs.snapshot(), activeProfile: this.store.get().activeProfile, lastForeground: this.watcher.last,
-      pin: this.pin.has(), secure: this.secrets.available()
+      pin: this.pin.has(), secure: this.secrets.available(), apk: !!this.apk(), pcName: this.pcName
     };
   }
 }

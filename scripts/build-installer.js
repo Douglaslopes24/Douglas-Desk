@@ -11,6 +11,7 @@ const pkg = require('../package.json');
 const run = (cmd, args, env) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit', env: Object.assign({}, process.env, env || {}) });
 
 if (!fs.existsSync(path.join(root, 'vendor', 'platform-tools'))) console.warn('Aviso: vendor/platform-tools não existe — o instalador vai sem ADB (o programa oferece baixar).');
+if (!fs.existsSync(path.join(root, 'android-dist', 'DouglasDesk.apk'))) console.warn('Aviso: android-dist/DouglasDesk.apk não existe — rode "npm run android" para incluir o app do celular.');
 run(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['electron-builder', '--win', 'dir', '--x64']);
 
 // makensis: o que o electron-builder baixou no cache, ou o do sistema

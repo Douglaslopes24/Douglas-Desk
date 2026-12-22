@@ -200,3 +200,5 @@ td.okc { color: var(--ok); } td.errc { color: #FF8A8A; }
 .field .row > .colors { flex: 1; }
 .set-row .row select { width: 78px !important; }
 .set-row > div:first-child { min-width: 0; }
+.lan-box > .seg { margin-bottom: 4px; }
+.dev .tag + .tag { margin-left: 6px; }

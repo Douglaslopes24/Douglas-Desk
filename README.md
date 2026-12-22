@@ -38,6 +38,16 @@ Atalho de teclado (inclusive sequências como `ctrl+k ctrl+c`) · Digitar texto 
 
 Sem o ADB instalado, o próprio programa oferece **Baixar ADB** (direto do Google) na tela *Dispositivos*.
 
+### App Android (opcional)
+
+O app **Douglas Desk para Android** (`DouglasDesk.apk`, vem junto no instalador do PC) deixa a conexão automática:
+
+- **Instalar:** com o celular no cabo, clique em **Instalar app** em *Dispositivos*. Sem cabo, em *Pela rede Wi-Fi › Aplicativo Android › Ainda não tem o app?* aparece um QR code para baixar o APK.
+- **Conectar pelo Wi-Fi:** ligue *Permitir acesso pela rede*, escolha **Aplicativo Android** e escaneie o QR code com o app. Ele salva o PC e, nas próximas vezes, conecta sozinho ao abrir.
+- **IP mudou?** O app procura o PC na rede (UDP 8766) pelo identificador fixo dele e reconecta. A resposta da rede não leva a chave de acesso, que só vem pelo QR code.
+- **Pelo cabo:** com o app instalado, o PC abre o painel no app em vez do navegador. Isso é configurável em *Ajustes › Abrir no celular com*.
+- No app, o painel fica em tela cheia de verdade, com a tela sempre ligada e vibração nativa. O botão **⋮** (ou o *voltar*) abre o menu para recarregar ou trocar de PC.
+
 ## Desenvolvimento
 
 ```bash
@@ -59,6 +69,16 @@ npm run server
 ```
 
 e abra `http://localhost:8765/` no navegador.
+
+### Compilar o app Android
+
+Precisa de JDK 17+ e do Android SDK (`ANDROID_HOME` ou `android/local.properties` com `sdk.dir=`):
+
+```bash
+npm run android
+```
+
+O APK sai em `android-dist/DouglasDesk.apk` e entra no próximo `npm run dist`. A chave de assinatura fica em `android/keystore.properties` (fora do git). Sem ela, o APK é assinado com a chave de depuração. **Guarde a chave:** atualizações do app precisam ser assinadas com a mesma.
 
 ### Gerar o instalador do Windows
 

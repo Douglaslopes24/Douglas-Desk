@@ -109,6 +109,7 @@ function boot() {
     h('log:get', () => desk.log.slice());
 
     h('phone:open', (e, serial) => desk.sendToPhone(serial));
+    h('app:install', (e, serial) => desk.installApp(serial ? String(serial) : ''));
     h('power:toggle', () => desk.togglePower());
     h('adb:restart', async () => { await desk.adb.restartServer(); return desk.adb.snapshot(); });
     h('adb:download', async () => {
@@ -120,8 +121,12 @@ function boot() {
 
     h('lan:info', async () => {
       const urls = desk.lanUrls(); const s = desk.store.settings();
-      const qr = s.lanEnabled && urls[0] ? await QRCode.toDataURL(urls[0], { margin: 1, width: 320, color: { dark: '#0B0B12', light: '#FFFFFF' } }) : '';
-      return { enabled: s.lanEnabled, urls, qr };
+      const opts = { margin: 1, width: 320, color: { dark: '#0B0B12', light: '#FFFFFF' } };
+      const on = s.lanEnabled && urls[0];
+      const qr = on ? await QRCode.toDataURL(urls[0].url, opts) : '';
+      const pair = on ? desk.appPairUrl() : '';
+      const apkUrl = on && desk.apk() ? new URL(urls[0].url).origin + '/app.apk' : '';
+      return { enabled: s.lanEnabled, urls, qr, pcName: desk.pcName, appQr: pair ? await QRCode.toDataURL(pair, Object.assign({}, opts, { errorCorrectionLevel: 'M' })) : '', apkUrl, apkQr: apkUrl ? await QRCode.toDataURL(apkUrl, opts) : '' };
     });
     h('lan:newkey', () => { desk.store.setSettings({ lanKey: '' }); return { ok: true }; });   // chave vazia = gera outra (e derruba quem estava conectado)
 
@@ -183,6 +188,7 @@ function boot() {
     const secrets = new Secrets({ file: path.join(userData(), 'secrets.json'), safeStorage });
     desk = new Desk({
       dataDir: userData(), shell, secrets, version: pkg.version,
+      apkPath: [path.join(process.resourcesPath || '', 'android', 'DouglasDesk.apk'), path.join(__dirname, 'android-dist', 'DouglasDesk.apk')].find((f) => fs.existsSync(f)) || '',
       selfProcess: path.basename(process.execPath).toLowerCase(),
       fetchFn: (u, o) => net.fetch(u, o),
       adbCandidates: [

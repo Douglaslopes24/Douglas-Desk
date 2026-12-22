@@ -29,7 +29,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   // celular
   autoOpenOnPhone: true, keepScreenOn: true, phoneBrowser: 'auto', autoFullscreenTap: true,
   // servidor
-  port: 8765, lanEnabled: false, lanKey: '',
+  port: 8765, lanEnabled: false, lanKey: '', deskId: '',
+  // como o painel abre no celular pelo USB: app Douglas Desk (se instalado) ou navegador
+  phoneClient: 'auto',
   // aparência padrão (páginas podem sobrescrever a grade)
   cols: 5, rows: 3, theme: 'midnight', buttonStyle: 'glass', shape: 'squircle', accent: '#7C5CFF',
   showLabels: true, labelSize: 'md', haptics: true, adaptiveGrid: true, swipe: true,
@@ -66,6 +68,8 @@ function sanitizeSettings(raw) {
     phoneBrowser: oneOf(r.phoneBrowser, ['auto', 'chrome', 'samsung', 'firefox', 'edge'], d.phoneBrowser),
     port: int(r.port, 1024, 65000, d.port),
     lanKey: /^[0-9a-f]{12}$/.test(r.lanKey || '') ? r.lanKey : genKey(),
+    deskId: /^[0-9a-f]{12}$/.test(r.deskId || '') ? r.deskId : genKey(),
+    phoneClient: oneOf(r.phoneClient, ['auto', 'app', 'browser'], d.phoneClient),
     cols: int(r.cols, 1, 12, d.cols), rows: int(r.rows, 1, 8, d.rows),
     theme: oneOf(r.theme, THEMES, d.theme), buttonStyle: oneOf(r.buttonStyle, BUTTON_STYLES, d.buttonStyle),
     shape: oneOf(r.shape, SHAPES, d.shape), accent: hex(r.accent, d.accent),

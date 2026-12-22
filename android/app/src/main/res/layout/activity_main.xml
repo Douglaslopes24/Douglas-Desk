@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:background="@color/bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:gravity="center_horizontal" android:paddingHorizontal="24dp" android:paddingVertical="32dp">
+
+        <ImageView android:layout_width="96dp" android:layout_height="96dp" android:src="@drawable/ic_logo" android:contentDescription="@null"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_name"
+            android:textColor="@color/fg" android:textSize="26sp" android:textStyle="bold" android:layout_marginTop="4dp"/>
+        <TextView android:id="@+id/subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Seu celular como painel de atalhos do PC" android:textColor="@color/muted" android:textSize="14sp" android:layout_marginTop="4dp" android:gravity="center"/>
+
+        <LinearLayout android:id="@+id/statusBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical" android:background="@drawable/card" android:padding="16dp" android:layout_marginTop="28dp" android:visibility="gone">
+            <ProgressBar android:id="@+id/spinner" android:layout_width="28dp" android:layout_height="28dp" android:indeterminateTint="@color/accent"/>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="14dp">
+                <TextView android:id="@+id/statusTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/fg" android:textSize="16sp" android:textStyle="bold"/>
+                <TextView android:id="@+id/statusSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="13sp"/>
+            </LinearLayout>
+            <TextView android:id="@+id/cancel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Cancelar"
+                android:textColor="@color/accent" android:textStyle="bold" android:padding="8dp"/>
+        </LinearLayout>
+
+        <Button android:id="@+id/scan" android:layout_width="match_parent" android:layout_height="58dp" android:layout_marginTop="24dp"
+            android:background="@drawable/btn_primary" android:text="Escanear QR code do PC" android:textAllCaps="false"
+            android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:stateListAnimator="@null"/>
+
+        <TextView android:id="@+id/savedTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="COMPUTADORES SALVOS"
+            android:textColor="@color/muted" android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.08" android:layout_marginTop="28dp" android:visibility="gone"/>
+        <LinearLayout android:id="@+id/savedList" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="8dp"/>
+
+        <Button android:id="@+id/usb" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="16dp"
+            android:background="@drawable/btn_ghost" android:text="Conectar pelo cabo USB" android:textAllCaps="false"
+            android:textColor="@color/fg" android:textSize="15sp" android:stateListAnimator="@null"/>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:textColor="@color/muted" android:textSize="13sp" android:lineSpacingExtra="3dp"
+            android:text="No PC, abra o Douglas Desk › Dispositivos › Pela rede Wi-Fi e escaneie o QR code. O celular e o PC precisam estar na mesma rede. Depois disso, é só abrir o app: ele conecta sozinho, mesmo se o IP do PC mudar."/>
+        <TextView android:id="@+id/version" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/line" android:textSize="12sp" android:layout_marginTop="20dp"/>
+    </LinearLayout>
+</ScrollView>

@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const INVOKE = new Set([
   'win:minimize', 'win:maximize', 'win:close', 'app:info', 'state:get', 'config:get', 'profiles:save', 'profile:activate', 'settings:set',
-  'action:test', 'log:get', 'phone:open', 'power:toggle', 'adb:restart', 'adb:download', 'adb:pair', 'adb:connect', 'lan:info', 'lan:newkey',
+  'action:test', 'log:get', 'phone:open', 'app:install', 'power:toggle', 'adb:restart', 'adb:download', 'adb:pair', 'adb:connect', 'lan:info', 'lan:newkey',
   'pin:set', 'obs:password', 'obs:test', 'obs:scenes', 'obs:inputs', 'pick:app', 'pick:image', 'pick:sound', 'icon:favicon',
   'config:export', 'config:import', 'open:external', 'open:data'
 ]);

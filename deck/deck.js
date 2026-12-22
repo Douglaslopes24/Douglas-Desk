@@ -6,6 +6,8 @@
   const $ = (id) => document.getElementById(id);
   const track = $('track'); const stage = $('stage');
   const LONG_MS = 480;
+  const APP = window.DDApp || null;      // dentro do app Android Douglas Desk
+  if (APP) { document.body.classList.add('in-app'); $('fsBtn').classList.add('hidden'); $('menuBtn').classList.remove('hidden'); $('menuBtn').onclick = () => APP.menu(); }
 
   let ws = null; let rid = 0; const waits = new Map();
   let cfg = null; let states = {}; let metrics = null; let pin = false;
@@ -16,7 +18,10 @@
   // ---------- utilidades ----------
   let toastT = 0;
   function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 2400); }
-  const buzz = (p) => { if (cfg && cfg.settings.haptics && navigator.vibrate) { try { navigator.vibrate(p); } catch (_) { /* */ } } };
+  const buzz = (p) => {
+    if (!cfg || !cfg.settings.haptics) return;
+    try { if (APP) APP.haptic(Array.isArray(p) ? 'long' : 'tap'); else if (navigator.vibrate) navigator.vibrate(p); } catch (_) { /* */ }
+  };
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const fmtBytes = (b) => { if (b == null) return '—'; const u = ['B/s', 'KB/s', 'MB/s', 'GB/s']; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return (b < 10 && i ? b.toFixed(1) : Math.round(b)) + ' ' + u[i]; };
   const fmtUp = (s) => { const d = Math.floor(s / 86400); const h = Math.floor(s % 86400 / 3600); const m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + h + 'h ' + String(m).padStart(2, '0') + 'm'; };
@@ -40,6 +45,7 @@
       setNet('off'); for (const w of waits.values()) w({ ok: false, error: 'Sem conexão' }); waits.clear();
       fails++;
       if (fails > 1) $('offline').classList.remove('hidden');
+      if (APP && fails === 4) { try { APP.lost(); } catch (_) { /* */ } }   // o app procura o PC (talvez com outro IP)
       // o PC reiniciou o programa: a página tem um token novo
       if (fails >= 3) fetch('/dd-ping', { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j.id && j.id !== BOOT) location.reload(); }).catch(() => { /* */ });
       setTimeout(connect, backoff); backoff = Math.min(5000, backoff * 1.7);
@@ -341,7 +347,7 @@
 
   // ---------- tela: cheia, acordada, escurecer ----------
   let fsTried = false;
-  function goFullscreenOnce() { if (fsTried || document.fullscreenElement) return; fsTried = true; const d = document.documentElement; if (d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* */ }); }
+  function goFullscreenOnce() { if (APP) return; if (fsTried || document.fullscreenElement) return; fsTried = true; const d = document.documentElement; if (d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* */ }); }
   $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* */ }); };
   let lock = null;
   async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') { lock = await navigator.wakeLock.request('screen'); } } catch (_) { /* */ } }
@@ -359,6 +365,6 @@
 
   let rT = 0;
   addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { if (cfg) render(); }, 150); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* */ });
+  if (!APP && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* */ });
   connect();
 })();

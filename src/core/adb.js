@@ -13,6 +13,7 @@ const PT_URL = {
 const BROWSERS = {
   chrome: 'com.android.chrome', samsung: 'com.sec.android.app.sbrowser', firefox: 'org.mozilla.firefox', edge: 'com.microsoft.emmx'
 };
+const APP_PACKAGE = 'com.douglaslopes.desk';
 const KNOWN_BROWSERS = new Set(Object.values(BROWSERS).concat(['com.chrome.beta', 'com.opera.browser', 'com.brave.browser', 'com.kiwibrowser.browser', 'com.duckduckgo.mobile.android']));
 
 function defaultExec(file, args, opts) {
@@ -107,8 +108,34 @@ class AdbManager extends EventEmitter {
     const [market, mdl, android, maker] = lines.slice(0, 4).map((s) => s.trim());
     const pkgs = new Set(lines.filter((l) => l.startsWith('package:')).map((l) => l.slice(8).trim()));
     const browsers = Array.from(KNOWN_BROWSERS).filter((p) => pkgs.has(p));
+    const app = pkgs.has(APP_PACKAGE) ? await this.appVersion(serial) : '';
     const name = market || ((maker && mdl && !mdl.toLowerCase().startsWith(maker.toLowerCase())) ? maker.charAt(0).toUpperCase() + maker.slice(1) + ' ' + mdl : mdl) || model || serial;
-    return { name, android: android || '', browsers };
+    return { name, android: android || '', browsers, app };
+  }
+
+  async appVersion(serial) {
+    const r = await this.shell(serial, 'dumpsys package ' + APP_PACKAGE + ' | grep -m1 versionName');
+    const m = /versionName=([\w.-]+)/.exec(r.stdout); return m ? m[1] : '?';
+  }
+
+  // instala (ou atualiza) o app Android pelo cabo
+  async installApp(serial, apkPath) {
+    if (!apkPath || !fs.existsSync(apkPath)) return { ok: false, error: 'O APK do app não veio com esta versão' };
+    const r = await this.run(['install', '-r', apkPath], { serial, timeout: 180000 });
+    const out = (r.stdout + r.stderr).trim();
+    if (!/Success/.test(out)) {
+      if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE/.test(out)) return { ok: false, error: 'Já existe outra versão do app assinada com outra chave. Desinstale o Douglas Desk do celular e tente de novo.' };
+      if (/INSTALL_FAILED_USER_RESTRICTED|USER_RESTRICTED/.test(out)) return { ok: false, error: 'O celular bloqueou: ative “Instalar via USB” nas Opções do desenvolvedor (Xiaomi/Redmi) e tente de novo.' };
+      return { ok: false, error: out.split('\n').pop().slice(0, 200) || 'Falhou' };
+    }
+    const dev = this.devices.get(serial); if (dev) { dev.app = await this.appVersion(serial); this.emit('change', this.snapshot()); }
+    return { ok: true };
+  }
+
+  // abre o app Douglas Desk já apontando para o PC pelo túnel USB
+  async launchApp(serial, port) {
+    const r = await this.run(['shell', 'am', 'start', '-n', APP_PACKAGE + '/.MainActivity', '-a', 'android.intent.action.VIEW', '-d', "'douglasdesk://usb?p=" + Number(port) + "'"], { serial, timeout: 8000 });
+    return { ok: r.code === 0 && !/Error/i.test(r.stdout + r.stderr), pkg: APP_PACKAGE, app: true };
   }
 
   async ensureReverse(serial, port) {
@@ -172,4 +199,4 @@ async function downloadPlatformTools(destDir, { fetchFn, platform } = {}) {
   return exe;
 }
 
-module.exports = { AdbManager, parseDevices, parseBattery, downloadPlatformTools, KNOWN_BROWSERS, BROWSERS };
+module.exports = { APP_PACKAGE, AdbManager, parseDevices, parseBattery, downloadPlatformTools, KNOWN_BROWSERS, BROWSERS };

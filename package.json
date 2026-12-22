@@ -11,6 +11,7 @@
     "dev": "electron . --dev",
     "server": "node scripts/dev-server.js",
     "test": "node --test test/*.test.js",
+    "android": "node scripts/build-android.js",
     "dist": "node scripts/build-installer.js",
     "dist:portable": "electron-builder --win portable"
   },
@@ -37,6 +38,11 @@
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "android-dist",
+        "to": "android",
+        "filter": ["DouglasDesk.apk"]
+      },
       {
         "from": "vendor/platform-tools",
         "to": "platform-tools",

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0B0B12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="dd-token" content="__TOKEN__">
+<meta name="dd-boot" content="__BOOT__">
+<title>Douglas Desk</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/deck.css">
+</head>
+<body data-theme="midnight">
+<div id="bg" aria-hidden="true"></div>
+<header id="bar">
+  <button id="profileBtn" class="chip" aria-label="Trocar perfil"><span id="profileName">Douglas Desk</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+  <nav id="dots" aria-label="Páginas"></nav>
+  <div class="right">
+    <span id="net" class="net" title="Conexão"><i></i><b id="latency"></b></span>
+    <button id="fsBtn" class="icon-btn" aria-label="Tela cheia"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+</header>
+<main id="stage"><div id="track"></div></main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="sheet" class="overlay hidden" role="dialog" aria-modal="true">
+  <div class="sheet-card"><h3>Perfis</h3><div id="profileList"></div></div>
+</div>
+
+<div id="pinPad" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Digite o PIN">
+  <div class="pin-card">
+    <div class="pin-title">Botão protegido</div>
+    <div id="pinDots" class="pin-dots"></div>
+    <div id="pinErr" class="pin-err"></div>
+    <div class="pin-keys"></div>
+  </div>
+</div>
+
+<div id="confirm" class="overlay hidden" role="alertdialog" aria-modal="true">
+  <div class="confirm-card"><div id="confirmText"></div><div class="row"><button id="confirmNo" class="ghost">Cancelar</button><button id="confirmYes" class="primary">Executar</button></div></div>
+</div>
+
+<div id="offline" class="overlay hidden"><div class="spinner"></div><div class="offline-text">Reconectando ao PC…</div></div>
+<div id="bye" class="overlay hidden"><div class="bye-ring"><span id="byeSec">3</span></div><div>Desligando o painel</div><button id="byeCancel" class="ghost">Cancelar</button></div>
+<div id="sleeping" class="overlay hidden"><div class="sleep-logo"></div><div>Painel desligado no PC</div></div>
+<div id="dim" aria-hidden="true"></div>
+
+<script src="/glyphs.js"></script>
+<script src="/deck.js"></script>
+</body>
+</html>

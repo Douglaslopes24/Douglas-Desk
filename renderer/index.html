@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Douglas Desk</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="titlebar">
+  <div class="brand"><span class="logo"></span><b>Douglas Desk</b><small id="ver"></small></div>
+  <div id="saveState" class="save-state"></div>
+  <div class="win-btns">
+    <button data-win="minimize" aria-label="Minimizar"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <button data-win="maximize" aria-label="Maximizar"><svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
+    <button data-win="close" class="close" aria-label="Fechar"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.3"/></svg></button>
+  </div>
+</header>
+
+<div id="shell">
+  <nav id="side">
+    <button data-view="editor" class="on"><i data-g="grid"></i><span>Botões</span></button>
+    <button data-view="devices"><i data-g="phone"></i><span>Dispositivos</span><em id="devBadge"></em></button>
+    <button data-view="profiles"><i data-g="layers"></i><span>Perfis</span></button>
+    <button data-view="settings"><i data-g="gear"></i><span>Ajustes</span></button>
+    <button data-view="activity"><i data-g="chart"></i><span>Atividade</span></button>
+    <div class="side-foot">
+      <div id="statusCard" class="status-card"><i></i><div><b id="statusTitle">Procurando celular…</b><small id="statusSub"></small></div></div>
+      <button id="powerBtn" class="pill"><i data-g="power"></i><span>Desligar painel</span></button>
+    </div>
+  </nav>
+
+  <main id="views">
+    <!-- ================= EDITOR ================= -->
+    <section id="v-editor" class="view on">
+      <div class="ed-top">
+        <select id="profileSel" aria-label="Perfil"></select>
+        <div id="pageTabs" class="tabs"></div>
+        <button id="addPage" class="icon-btn" title="Nova página"><i data-g="plus"></i></button>
+        <div class="grow"></div>
+        <button id="undoBtn" class="icon-btn" title="Desfazer (Ctrl+Z)"><i data-g="undo"></i></button>
+        <button id="redoBtn" class="icon-btn" title="Refazer (Ctrl+Y)"><i data-g="redo"></i></button>
+        <button id="pageMenuBtn" class="btn">Página…</button>
+      </div>
+      <div class="ed-body">
+        <div class="canvas">
+          <div id="device" class="device">
+            <div id="preview" class="pv-grid"></div>
+          </div>
+          <p class="hint">Arraste para trocar de lugar · Ctrl+C / Ctrl+V copiam botões · Delete apaga · Alt+arrastar duplica</p>
+        </div>
+        <aside id="inspector" class="inspector"></aside>
+      </div>
+    </section>
+
+    <!-- ================= DISPOSITIVOS ================= -->
+    <section id="v-devices" class="view">
+      <h1>Dispositivos</h1>
+      <div class="cards2">
+        <div class="card">
+          <h2><i data-g="usb"></i> Pelo cabo USB</h2>
+          <p class="muted">Ative a <b>Depuração USB</b> no celular (Configurações › Opções do desenvolvedor) e conecte o cabo. O painel abre sozinho.</p>
+          <div id="usbList" class="dev-list"></div>
+          <div class="row wrap">
+            <button id="openAll" class="btn primary">Abrir painel nos celulares</button>
+            <button id="adbRestart" class="btn">Reiniciar ADB</button>
+            <button id="adbDownload" class="btn hidden">Baixar ADB (Google)</button>
+          </div>
+          <details class="more"><summary>Conectar por Wi-Fi via ADB (Android 11+)</summary>
+            <p class="muted small">No celular: Opções do desenvolvedor › Depuração por Wi-Fi › Parear com código.</p>
+            <div class="row wrap"><input id="pairAddr" placeholder="192.168.0.20:37123"><input id="pairCode" placeholder="Código (6 dígitos)" maxlength="6"><button id="pairBtn" class="btn">Parear</button></div>
+            <div class="row wrap"><input id="connAddr" placeholder="192.168.0.20:41234"><button id="connBtn" class="btn">Conectar</button></div>
+          </details>
+        </div>
+        <div class="card">
+          <h2><i data-g="wifi"></i> Pela rede Wi-Fi</h2>
+          <p class="muted">Qualquer celular ou tablet (até iPhone/iPad) na mesma rede. Escaneie o QR code com a câmera.</p>
+          <label class="switch"><input type="checkbox" id="lanToggle"><span></span>Permitir acesso pela rede</label>
+          <div id="lanBox" class="lan-box"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2><i data-g="monitor"></i> Painéis abertos agora</h2>
+        <div id="clientList" class="dev-list"></div>
+      </div>
+    </section>
+
+    <!-- ================= PERFIS ================= -->
+    <section id="v-profiles" class="view">
+      <h1>Perfis</h1>
+      <p class="muted">Cada perfil tem suas próprias páginas. Com a troca automática, o painel muda sozinho quando você abre um programa (ex.: OBS → perfil “Live”, Photoshop → perfil “Edição”).</p>
+      <div class="row"><label class="switch"><input type="checkbox" id="autoProf"><span></span>Trocar de perfil automaticamente</label><div class="grow"></div><span id="fgNow" class="muted small"></span></div>
+      <div id="profList" class="prof-list"></div>
+      <button id="addProfile" class="btn primary"><i data-g="plus"></i> Novo perfil</button>
+    </section>
+
+    <!-- ================= AJUSTES ================= -->
+    <section id="v-settings" class="view">
+      <h1>Ajustes</h1>
+      <div id="settingsForm" class="settings"></div>
+    </section>
+
+    <!-- ================= ATIVIDADE ================= -->
+    <section id="v-activity" class="view">
+      <h1>Atividade</h1>
+      <div class="stats" id="stats"></div>
+      <div class="card"><table class="log"><thead><tr><th>Hora</th><th>Ação</th><th>Tempo</th><th>Resultado</th></tr></thead><tbody id="logBody"></tbody></table></div>
+    </section>
+  </main>
+</div>
+
+<div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+<div id="toast"></div>
+
+<script src="../deck/glyphs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

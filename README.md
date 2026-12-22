@@ -1,7 +1,16 @@
 # Douglas Desk
 
 Transforme celulares e tablets Android em um **Stream Deck profissional**, pelo cabo USB ou pelo Wi-Fi.
-Nada para instalar no celular: o painel abre no navegador dele.
+Funciona no navegador do celular ou no **app Douglas Desk para Android**, que lê o QR code e conecta sozinho.
+
+## Download
+
+| | |
+|---|---|
+| **Windows** (instalador, já traz o app Android) | [Douglas-Desk-Setup-2.0.0.exe](https://github.com/Douglaslopes24/Douglas-Desk/raw/downloads/Douglas-Desk-Setup-2.0.0.exe) |
+| **Android** (app) | [DouglasDesk-2.0.0.apk](https://github.com/Douglaslopes24/Douglas-Desk/raw/downloads/DouglasDesk-2.0.0.apk) |
+
+O instalador não é assinado digitalmente: na primeira vez, o Windows SmartScreen mostra “Mais informações › Executar assim mesmo”.
 
 ![editor](docs/editor.png)
 

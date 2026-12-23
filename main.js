@@ -229,8 +229,8 @@ function boot() {
 
     // bloqueou o PC: desliga o painel; desbloqueou: liga de novo (só se foi o automático que desligou)
     let autoOff = false;
-    powerMonitor.on('lock-screen', () => { const s = desk.store.settings(); if (s.autoOffOnLock && !s.deckOff) { autoOff = true; desk.powerOff(); } });
-    powerMonitor.on('unlock-screen', () => { if (autoOff) { autoOff = false; desk.powerOn(); } });
+    powerMonitor.on('lock-screen', () => { desk.setLocked(true); const s = desk.store.settings(); if (s.autoOffOnLock && !s.deckOff) { autoOff = true; desk.powerOff(); } });
+    powerMonitor.on('unlock-screen', () => { desk.setLocked(false); if (autoOff) { autoOff = false; desk.powerOn(); } });
 
     buildTray();
     const hidden = process.argv.includes('--hidden') || (desk.store.settings().startHidden && (() => { try { return app.getLoginItemSettings().wasOpenedAtLogin; } catch (_) { return false; } })());

@@ -31,7 +31,8 @@ O instalador não é assinado digitalmente: na primeira vez, o Windows SmartScre
 | **Toque longo** | Cada botão pode ter uma segunda ação ao segurar. |
 | **Pastas** | Páginas escondidas que abrem por um botão, com “Voltar”. |
 | **Tipos de página** | Ao criar uma página você escolhe: **Botões**, **Painel de widgets**, **Relógio**, **Clima agora**, **Previsão da semana**, **Monitor do PC**, **Tocando agora** ou **Visualizador de áudio**. Cada uma tem vários estilos (veja abaixo) e uma prévia ao vivo no editor. |
-| **Painel de widgets** | Blocos de clima, música tocando, CPU, memória, GPU, disco, rede, tempo ligado, relógio, data, contagem regressiva, texto e bateria do celular, no tamanho que quiser. |
+| **Painel de widgets** | 21 widgets: saudação, relógio (digital, ponteiros ou por extenso), relógio mundial, data, calendário, clima, previsão (dias ou horas), tocando agora (com controles ou capa grande), som do PC, CPU/memória/GPU/disco (gráfico, medidor ou barra), rede, tempo ligado, foco (pomodoro), cronômetro, contagem regressiva, frases, texto e bateria do celular. No editor você **arrasta para posicionar** e **puxa o canto para mudar o tamanho**. |
+| **Bichinho do painel** | Um pet (gato, coelho, raposa, geleia, robô ou urso, na cor que quiser) que mora no celular: anda pelo chão e **pula por cima dos botões e widgets** até onde você toca, pode ser **arrastado e jogado** (cai até a base e fica tonto se cair de alto), **dança quando toca música**, **hiberna de gorrinho quando o PC bloqueia** e tem rotina própria de **sono, tédio, felicidade e brincadeira**. Segure nele para ver as barrinhas, jogar bola ou dar um petisco. |
 | **Troca automática** | Passa sozinho pelas páginas a cada N segundos quando ninguém mexe, com efeito de esmaecer, zoom ou deslizar. |
 | **14 estilos de botão** | Vidro, Sólido 3D, Plano, Cristal, Neon, Contorno, Gradiente, Aurora, Minimalista, Retrô, Suave, Cyber, Pastel e Mono. |
 | **Segurança** | PIN por botão (hash scrypt, bloqueio progressivo após 5 erros), confirmação no celular, comandos de terminal desativados por padrão, senhas no cofre do sistema (DPAPI). |
@@ -96,7 +97,7 @@ Para mexer só no painel do celular, sem Electron (as ações aparecem no termin
 npm run server
 ```
 
-e abra `http://localhost:8765/` no navegador. Com `node scripts/dev-server.js --demo` o clima, a música e o som são de mentira, para ver as páginas animadas sem internet nem player.
+e abra `http://localhost:8765/` no navegador. Com `node scripts/dev-server.js --demo` (digite `l` + Enter para simular o PC bloqueando) o clima, a música e o som são de mentira, para ver as páginas animadas sem internet nem player.
 
 ### Compilar o app Android
 
@@ -135,9 +136,9 @@ src/core/metrics.js   CPU por núcleo, memória, GPU (nvidia-smi), disco e rede
 src/core/obs.js       obs-websocket v5 persistente com eventos e reconexão
 src/core/profiles.js  Troca automática de perfil pelo programa em primeiro plano
 src/core/schema.js    Modelo da configuração: validação de tudo que entra + migração de versões
-deck/                 Painel do celular (PWA); deck/scenes.js desenha as páginas animadas
+deck/                 Painel do celular (PWA): scenes.js (páginas animadas), widgets.js (blocos do painel), pet.js (bichinho)
 renderer/             Editor do PC
-test/                 34 testes (node:test), incluindo um OBS falso e o servidor real
+test/                 36 testes (node:test), incluindo um OBS falso e o servidor real
 ```
 
 ## Como ele se compara ao app de referência
@@ -159,7 +160,7 @@ Este projeto foi feito a partir da análise do instalador **Xerife Deck 1.11.5**
 | Editor | Formulários | **Arrastar e soltar**, desfazer/refazer, copiar/colar, gravar atalho |
 | Configuração | Gravação direta | Gravação **atômica** + backups diários + migração |
 | Tipos de página | Botões, relógio, clima, previsão, hardware, mídia, visualizador e outros | Botões, widgets, relógio (6 estilos), clima (4), previsão (3), monitor (4), tocando agora (4), visualizador (4), com **prévia ao vivo** no editor |
-| Testes | — | **34 testes automatizados** |
+| Testes | — | **36 testes automatizados** |
 | Sistemas | Windows | Windows (completo), macOS/Linux (núcleo) |
 
 Recursos do original que ficaram de fora desta versão: celular como caixa de som (áudio do PC), Spotify, Discord, clima, redes sociais e vídeo do YouTube.

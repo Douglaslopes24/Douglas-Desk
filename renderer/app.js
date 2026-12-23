@@ -30,7 +30,13 @@
   const MEDIA_LABEL = { playpause: 'Play / pausa', next: 'Próxima', prev: 'Anterior', stop: 'Parar', volup: 'Volume +', voldown: 'Volume −', mute: 'Mudo' };
   const OBS_LABEL = { scene: 'Trocar cena', record: 'Gravar (liga/desliga)', stream: 'Transmitir (liga/desliga)', replay: 'Replay buffer (liga/desliga)', replaysave: 'Salvar replay', virtualcam: 'Câmera virtual', mute: 'Mutar fonte de áudio', studiomode: 'Modo estúdio' };
   const BIND_LABEL = { '': 'Interno (cada toque alterna)', 'obs.record': 'OBS: gravando', 'obs.stream': 'OBS: ao vivo', 'obs.replay': 'OBS: replay ativo', 'obs.virtualcam': 'OBS: câmera virtual', 'obs.studiomode': 'OBS: modo estúdio', 'obs.scene': 'OBS: cena ativa é…', 'obs.mute': 'OBS: fonte mutada…' };
-  const TILE_LABEL = { clock: 'Relógio', date: 'Data', weather: 'Clima agora', media: 'Tocando agora', cpu: 'CPU', ram: 'Memória', gpu: 'Placa de vídeo (GPU)', disk: 'Disco', net: 'Rede', uptime: 'Tempo ligado', text: 'Texto livre', countdown: 'Contagem regressiva', battery: 'Bateria do celular' };
+  const TILE_LABEL = { greeting: 'Saudação', clock: 'Relógio', worldclock: 'Relógio mundial', date: 'Data', calendar: 'Calendário', weather: 'Clima agora', forecast: 'Previsão', media: 'Tocando agora', visualizer: 'Som do PC', cpu: 'CPU', ram: 'Memória', gpu: 'Placa de vídeo (GPU)', disk: 'Disco', net: 'Rede', uptime: 'Tempo ligado', timer: 'Foco (pomodoro)', stopwatch: 'Cronômetro', countdown: 'Contagem regressiva', quote: 'Frases', text: 'Texto livre', battery: 'Bateria do celular' };
+  const TILE_DESC = { greeting: 'Bom dia/tarde/noite com seu nome', clock: 'Digital, ponteiros ou por extenso', worldclock: 'Hora de outra cidade', date: 'Dia da semana ou dia grande', calendar: 'Mês ou semana', weather: 'Temperatura e condição', forecast: 'Próximos dias ou horas', media: 'Música com capa e controles', visualizer: 'Barras que dançam com o som', cpu: 'Uso do processador', ram: 'Memória em uso', gpu: 'Uso e temperatura da GPU', disk: 'Espaço do disco', net: 'Download e upload', uptime: 'Há quanto tempo o PC está ligado', timer: 'Contagem de foco com toque', stopwatch: 'Toque para iniciar/pausar', countdown: 'Até uma data', quote: 'Frases que trocam sozinhas', text: 'Um recado fixo', battery: 'Bateria do próprio celular' };
+  const TILE_GLYPH_ALL = { greeting: 'star', clock: 'clock', worldclock: 'globe', date: 'bell', calendar: 'grid', weather: 'sun', forecast: 'chart', media: 'music', visualizer: 'headphones', cpu: 'cpu', ram: 'gauge', gpu: 'game', disk: 'folder', net: 'wifi', uptime: 'timer', timer: 'timer', stopwatch: 'clock', countdown: 'timer', quote: 'chat', text: 'chat', battery: 'phone' };
+  const TILE_STYLES = { clock: ['digital', 'analog', 'words'], worldclock: ['digital', 'analog'], date: ['day', 'big'], cpu: ['spark', 'gauge', 'bar'], ram: ['spark', 'gauge', 'bar'], gpu: ['spark', 'gauge', 'bar'], disk: ['bar', 'gauge'], weather: ['full', 'compact'], forecast: ['days', 'hours'], media: ['controls', 'cover', 'simple'], visualizer: ['bars', 'wave'], calendar: ['month', 'week'], greeting: ['hello', 'quote'] };
+  const TS_LABEL = { digital: 'Digital', analog: 'Ponteiros', words: 'Por extenso', day: 'Dia da semana', big: 'Dia grande', spark: 'Gráfico', gauge: 'Medidor', bar: 'Barra', full: 'Completo', compact: 'Compacto', days: 'Dias', hours: 'Horas', controls: 'Com controles', cover: 'Capa grande', simple: 'Simples', bars: 'Barras', wave: 'Onda', month: 'Mês', week: 'Semana', hello: 'Só saudação', quote: 'Com frase' };
+  const TZ = [['America/Sao_Paulo', 'Brasília'], ['America/Manaus', 'Manaus'], ['America/Noronha', 'Fernando de Noronha'], ['America/Argentina/Buenos_Aires', 'Buenos Aires'], ['America/New_York', 'Nova York'], ['America/Chicago', 'Chicago'], ['America/Los_Angeles', 'Los Angeles'], ['America/Mexico_City', 'Cidade do México'], ['Europe/Lisbon', 'Lisboa'], ['Europe/London', 'Londres'], ['Europe/Paris', 'Paris'], ['Europe/Berlin', 'Berlim'], ['Europe/Moscow', 'Moscou'], ['Asia/Dubai', 'Dubai'], ['Asia/Kolkata', 'Índia'], ['Asia/Shanghai', 'Xangai'], ['Asia/Tokyo', 'Tóquio'], ['Asia/Seoul', 'Seul'], ['Australia/Sydney', 'Sydney'], ['Pacific/Auckland', 'Auckland']];
+  const newTile = (type, w, h, extra) => Object.assign({ id: uid('t'), type, w: w || 1, h: h || 1, text: '', target: '', color: '', style: TILE_STYLES[type] ? TILE_STYLES[type][0] : '', tz: '', label: '', mins: 25 }, extra || {});
   // tipos de página: [nome, descrição, ícone]
   const PAGE_KIND = {
     buttons: ['Botões', 'Grade de botões com ações', 'grid'],
@@ -51,7 +57,6 @@
     visualizer: { bars: 'Barras', mirror: 'Espelhado', ring: 'Anel', wave: 'Onda' }
   };
   const isScene = (pg) => !!STYLE_LABEL[pg.type];
-  const TILE_GLYPH = { clock: 'clock', date: 'bell', weather: 'sun', media: 'music', cpu: 'cpu', ram: 'gauge', gpu: 'game', disk: 'folder', net: 'wifi', uptime: 'timer', countdown: 'timer', battery: 'phone' };
   const SWATCHES = ['', '#7C5CFF', '#3E63DD', '#0090FF', '#00A2C7', '#12A594', '#30A46C', '#46A758', '#FFB224', '#F76808', '#E5484D', '#E93D82', '#8E4EC6', '#6E56CF', '#1C1C24', '#F4F4F8'];
   const EMOJIS = ['🎮', '🎧', '🎤', '🎬', '📸', '🔴', '⏺️', '⏯️', '⏭️', '🔊', '🔇', '💬', '🌐', '📁', '💻', '🖥️', '⚙️', '🔒', '💡', '⭐', '🔥', '✅', '❌', '🚀', '📊', '📋', '✂️', '📝', '🎵', '☕'];
 
@@ -151,14 +156,32 @@
     pv.classList.remove('hidden'); if (liveFrame) liveFrame.classList.add('hidden');
     if (pg.type === 'dashboard') {
       pv.className = 'pv-dash'; pv.style.setProperty('--c', Math.max(2, Math.min(c, 6))); pv.style.removeProperty('--r');
+      const cols = Math.max(2, Math.min(c, 6));
       pg.tiles.forEach((t, i) => {
-        const n = h('div', { class: 'tile-pv' + (i === selTile ? ' sel' : ''), style: 'grid-column: span ' + t.w + '; grid-row: span ' + t.h + (t.color ? '; border-color:' + t.color : '') },
-          h('small', { text: TILE_LABEL[t.type] }), t.type === 'text' ? h('b', { text: t.text || '…' }) : glyph(TILE_GLYPH[t.type] || 'chart', 22));
+        const n = h('div', { class: 'tile-pv' + (i === selTile ? ' sel' : ''), draggable: 'true', title: 'Arraste para mudar de lugar · puxe o canto para mudar o tamanho', style: 'grid-column: span ' + Math.min(t.w, cols) + '; grid-row: span ' + t.h + (t.color ? '; --tc:' + t.color : '') },
+          h('div', { class: 'tp-top' }, glyph(TILE_GLYPH_ALL[t.type] || 'chart', 16), h('small', { text: t.label || TILE_LABEL[t.type] })),
+          h('b', { text: t.type === 'text' ? (t.text || '…') : t.style && TS_LABEL[t.style] ? TS_LABEL[t.style] : '' }),
+          h('span', { class: 'tp-size', text: t.w + '×' + t.h }), h('i', { class: 'rz', title: 'Puxe para mudar o tamanho' }));
         n.onclick = () => { selTile = i; renderPreview(); renderInspector(); };
+        n.ondragstart = (e) => { e.dataTransfer.setData('dd/tile', String(i)); e.dataTransfer.effectAllowed = 'move'; n.classList.add('dragging'); };
+        n.ondragend = () => n.classList.remove('dragging');
+        n.ondragover = (e) => { if (e.dataTransfer.types.includes('dd/tile')) { e.preventDefault(); n.classList.add('over'); } };
+        n.ondragleave = () => n.classList.remove('over');
+        n.ondrop = (e) => { e.preventDefault(); n.classList.remove('over'); const from = Number(e.dataTransfer.getData('dd/tile')); if (from === i) return; change(() => { const [m] = pg.tiles.splice(from, 1); pg.tiles.splice(i, 0, m); selTile = i; }); };
+        // redimensionar puxando o canto
+        const rz = n.querySelector('.rz');
+        rz.onpointerdown = (e) => {
+          e.preventDefault(); e.stopPropagation(); rz.setPointerCapture(e.pointerId); n.draggable = false;
+          const pr = pv.getBoundingClientRect(); const cw = pr.width / cols; const r0 = n.getBoundingClientRect(); const rh = r0.height / t.h;
+          const sx = e.clientX; const sy = e.clientY; const w0 = t.w; const h0 = t.h; let nw = w0; let nh = h0;
+          rz.onpointermove = (m) => { nw = Math.max(1, Math.min(Math.min(4, cols), w0 + Math.round((m.clientX - sx) / cw))); nh = Math.max(1, Math.min(4, h0 + Math.round((m.clientY - sy) / rh))); n.style.gridColumn = 'span ' + nw; n.style.gridRow = 'span ' + nh; n.querySelector('.tp-size').textContent = nw + '×' + nh; };
+          rz.onpointerup = () => { rz.onpointermove = null; rz.onpointerup = null; n.draggable = true; if (nw !== w0 || nh !== h0) change(() => { t.w = nw; t.h = nh; selTile = i; }); };
+        };
+        rz.onclick = (e) => e.stopPropagation();
         pv.appendChild(n);
       });
-      const add = h('div', { class: 'tile-pv', style: 'border-style:dashed; align-items:center; justify-content:center' }, glyph('plus', 22));
-      add.onclick = () => change(() => { pg.tiles.push({ id: uid('t'), type: 'clock', w: 1, h: 1, text: '', target: '', color: '' }); selTile = pg.tiles.length - 1; });
+      const add = h('div', { class: 'tile-pv add', title: 'Adicionar widget' }, glyph('plus', 22), h('small', { text: 'Widget' }));
+      add.onclick = () => tileGallery(pg);
       pv.appendChild(add);
       return;
     }
@@ -397,17 +420,38 @@
     return field('Teclas', h('div', { class: 'row' }, inp, rec), caps);
   }
 
+  function tileGallery(pg) {
+    modal('Adicionar widget', (body, close) => {
+      const grid = h('div', { class: 'kind-grid tiles' });
+      for (const [k, label] of Object.entries(TILE_LABEL)) {
+        grid.appendChild(h('button', { class: 'kind', onclick: () => {
+          const big = ['greeting', 'media', 'forecast', 'quote', 'visualizer'].includes(k); const tall = k === 'calendar';
+          change(() => { pg.tiles.push(newTile(k, big ? 2 : 1, tall ? 2 : 1)); selTile = pg.tiles.length - 1; }); close();
+          if ((k === 'weather' || k === 'forecast') && !cfg.settings.weatherLat) cityPicker();
+        } }, glyph(TILE_GLYPH_ALL[k] || 'chart', 22), h('b', { text: label }), h('small', { text: TILE_DESC[k] || '' })));
+      }
+      body.appendChild(grid);
+      return null;
+    });
+  }
+
   function renderTileInspector(box, pg) {
     const t = pg.tiles[selTile];
-    if (!t) { box.appendChild(h('div', { class: 'empty-state' }, glyph('chart', 40), h('p', { text: 'Página de painel: mostra informações ao vivo. Clique num bloco para editar ou no + para adicionar.' }))); return; }
-    box.appendChild(h('h3', { text: 'Bloco do painel', style: 'margin-top:0' }));
-    box.appendChild(field('Tipo', select(t.type, Object.entries(TILE_LABEL), (v) => change(() => { t.type = v; }))));
+    if (!t) { box.appendChild(h('div', { class: 'empty-state' }, glyph('layers', 40), h('p', { text: 'Painel de widgets: clique num bloco para editar, arraste para mudar de lugar, puxe o canto para mudar o tamanho ou use o + para adicionar.' }))); return; }
+    box.appendChild(h('div', { class: 'scene-head' }, glyph(TILE_GLYPH_ALL[t.type] || 'chart', 22), h('div', {}, h('b', { text: TILE_LABEL[t.type] }), h('small', { text: TILE_DESC[t.type] || '' }))));
+    box.appendChild(field('Tipo', select(t.type, Object.entries(TILE_LABEL), (v) => change(() => { t.type = v; t.style = TILE_STYLES[v] ? TILE_STYLES[v][0] : ''; }))));
+    if (TILE_STYLES[t.type]) box.appendChild(field('Visual', seg(t.style || TILE_STYLES[t.type][0], TILE_STYLES[t.type].map((s) => [s, TS_LABEL[s]]), (v) => change(() => { t.style = v; }))));
+    box.appendChild(field(t.type === 'greeting' ? 'Seu nome' : 'Título (opcional)', input(t.label, (v) => soft(() => { t.label = v.slice(0, 30); }), { maxlength: 30, placeholder: t.type === 'greeting' ? 'Ex.: Douglas' : TILE_LABEL[t.type] })));
+    if (t.type === 'worldclock') box.appendChild(field('Cidade / fuso', select(t.tz || '', [['', 'Escolha…']].concat(TZ), (v) => change(() => { t.tz = v; if (!t.label) t.label = (TZ.find((z) => z[0] === v) || [])[1] || ''; }))));
+    if (t.type === 'timer') box.appendChild(field('Minutos', select(String(t.mins || 25), [5, 10, 15, 20, 25, 30, 45, 50, 60, 90, 120].map((n) => [String(n), n + ' min']), (v) => change(() => { t.mins = Number(v); }))));
+    if (t.type === 'quote' || (t.type === 'greeting' && t.style === 'quote')) box.appendChild(field('Frases (uma por linha; vazio = frases do app)', h('textarea', { rows: 4, oninput: (e) => soft(() => { t.text = e.target.value.slice(0, 400); }) }, t.text || '')));
     box.appendChild(h('div', { class: 'row' }, field('Largura', select(String(t.w), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (v) => change(() => { t.w = Number(v); }))), field('Altura', select(String(t.h), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (v) => change(() => { t.h = Number(v); })))));
-    if (t.type === 'text') box.appendChild(field('Texto', input(t.text, (v) => soft(() => { t.text = v.slice(0, 200); }))));
+    if (t.type === 'text') box.appendChild(field('Texto', h('textarea', { rows: 3, oninput: (e) => soft(() => { t.text = e.target.value.slice(0, 400); }) }, t.text || '')));
     if (t.type === 'countdown') box.appendChild(field('Data e hora', input(t.target, (v) => soft(() => { t.target = v; }), { type: 'datetime-local' })));
     box.appendChild(field('Cor de destaque', colorPicker(t.color, (c) => change(() => { t.color = c; }))));
     box.appendChild(h('div', { class: 'foot-actions' },
       h('button', { class: 'btn', disabled: selTile === 0 ? true : null, onclick: () => change(() => { const a = pg.tiles; [a[selTile - 1], a[selTile]] = [a[selTile], a[selTile - 1]]; selTile--; }) }, glyph('back', 14), 'Mover'),
+      h('button', { class: 'btn', onclick: () => change(() => { pg.tiles.splice(selTile + 1, 0, Object.assign(clone(t), { id: uid('t') })); selTile++; }) }, glyph('copy', 14), 'Duplicar'),
       h('button', { class: 'btn danger', onclick: () => change(() => { pg.tiles.splice(selTile, 1); selTile = -1; }) }, glyph('trash', 14), 'Apagar')));
   }
 
@@ -486,7 +530,7 @@
     const ok = () => { change(() => {
       const p = { id: uid('p'), name: (named && name.trim()) || PAGE_KIND[type][0], type, hidden: type === 'buttons' && hidden, cols: 0, rows: 0 };
       if (type === 'buttons') { p.buttons = []; if (hidden) p.buttons.push(Object.assign(newButton(), { label: 'Voltar', icon: { kind: 'glyph', value: 'back' }, action: { type: 'page', target: 'back' } })); }
-      else if (type === 'dashboard') p.tiles = [{ id: uid('t'), type: 'clock', w: 2, h: 2, text: '', target: '', color: '' }, { id: uid('t'), type: 'weather', w: 2, h: 2, text: '', target: '', color: '' }, { id: uid('t'), type: 'media', w: 2, h: 1, text: '', target: '', color: '' }, { id: uid('t'), type: 'cpu', w: 1, h: 1, text: '', target: '', color: '' }, { id: uid('t'), type: 'ram', w: 1, h: 1, text: '', target: '', color: '' }];
+      else if (type === 'dashboard') p.tiles = [newTile('greeting', 2, 1), newTile('clock', 1, 1, { style: 'analog' }), newTile('weather', 1, 1), newTile('media', 2, 1), newTile('cpu', 1, 1, { style: 'gauge' }), newTile('ram', 1, 1, { style: 'gauge' }), newTile('forecast', 2, 1), newTile('calendar', 1, 2), newTile('timer', 1, 1), newTile('quote', 2, 1)];
       else { p.style = Object.keys(STYLE_LABEL[type])[0]; p.opts = {}; }
       profile().pages.push(p); pageId = p.id; sel = -1; selTile = -1;
     }); close(); if ((type === 'weather' || type === 'forecast') && !cfg.settings.weatherLat) cityPicker(); };
@@ -662,6 +706,23 @@
       row('Troca automática de páginas', 'Passa sozinho pelas páginas visíveis quando ninguém mexe', sw('rotateOn')),
       row('Trocar a cada', 'segundos', num('rotateSec', 5, 600)),
       row('Efeito da troca', null, sel('rotateFx', [['fade', 'Esmaecer'], ['zoom', 'Zoom'], ['slide', 'Deslizar']]))));
+    // bichinho
+    const PET_KINDS = [['cat', 'Gato'], ['bunny', 'Coelho'], ['fox', 'Raposa'], ['slime', 'Geleia'], ['robot', 'Robô'], ['bear', 'Urso']];
+    const petPick = h('div', { class: 'pet-pick' }, PET_KINDS.map(([k, l]) => {
+      const c = h('canvas', { width: 120, height: 120 });
+      const b = h('button', { class: 'pp' + (s.petKind === k ? ' on' : ''), onclick: () => { setSetting('petKind', k); renderSettings(); } }, c, l);
+      setTimeout(() => { if (window.DDPet) window.DDPet.portrait(c, { kind: k, color: k === 'robot' ? '#AEB8C8' : s.petColor }, s.petKind === k ? 'love' : 'idle'); });
+      return b;
+    }));
+    const PET_COLORS = ['#FFB224', '#F76808', '#E5484D', '#E93D82', '#8E4EC6', '#7C5CFF', '#3E63DD', '#0090FF', '#12A594', '#46D39A', '#A0714F', '#F4F4F8', '#2A2A35'];
+    f.appendChild(card('Bichinho do painel', 'heart',
+      h('p', { class: 'muted small', text: 'Ele mora no celular: anda pelos botões e widgets, pula até onde você toca, pode ser arrastado e jogado, dança quando toca música e hiberna quando o PC bloqueia. Segure nele para ver energia, diversão e felicidade, brincar de bola ou dar um petisco.' }),
+      row('Mostrar o bichinho', null, sw('petOn')),
+      row('Nome', null, h('input', { value: s.petName, maxlength: 16, style: 'width:150px', onchange: (e) => setSetting('petName', e.target.value.trim() || 'Pipo') })),
+      h('div', { class: 'set-row col' }, h('b', { text: 'Tipo' }), petPick),
+      row('Cor', null, h('div', { class: 'row wrap', style: 'gap:5px; max-width:300px; justify-content:flex-end' }, PET_COLORS.map((c) => h('button', { class: 'sw-dot' + (s.petColor === c ? ' on' : ''), style: 'background:' + c, title: c, onclick: () => { setSetting('petColor', c); renderSettings(); } })))),
+      row('Tamanho', null, sel('petSize', [['s', 'Pequeno'], ['m', 'Médio'], ['l', 'Grande']])),
+      row('Sons fofos', 'Pios curtinhos quando interage', sw('petSound'))));
     f.appendChild(card('Clima', 'sun',
       row('Cidade', s.weatherCity || 'Nenhuma escolhida', h('button', { class: 'btn sm', onclick: () => cityPicker(() => renderSettings()) }, s.weatherCity ? 'Trocar' : 'Escolher')),
       row('Unidade', null, sel('weatherUnit', [['c', '°C (Celsius)'], ['f', '°F (Fahrenheit)']])),

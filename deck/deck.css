@@ -39,7 +39,7 @@ body[data-theme="aurora"] #bg::after { background: #00D1B2; right: -25vmax; bott
 #stage { position: fixed; inset: 44px 0 0 0; overflow: hidden; }
 #track { height: 100%; display: flex; will-change: transform; }
 #track.anim { transition: transform .38s var(--ease); }
-.page { flex: 0 0 100%; height: 100%; padding: 4px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.page { flex: 0 0 100%; min-width: 0; max-width: 100%; overflow: hidden; height: 100%; padding: 4px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .grid { height: 100%; display: grid; grid-template-columns: repeat(var(--c), 1fr); grid-template-rows: repeat(var(--r), 1fr); gap: var(--gap); }
 
 /* ---------- botões ---------- */

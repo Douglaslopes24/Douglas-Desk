@@ -40,6 +40,8 @@ const demoMedia = DEMO ? (() => { let pos = 42; setInterval(() => { pos += 1; },
   desk.on('press', (e) => console.log('[botão]', e.button.label || e.button.id, e.long ? '(longo)' : '', e.result.ok ? 'ok' : 'erro: ' + e.result.error));
   const port = await desk.start({ adb: process.argv.includes('--adb'), watch: false });
   if (DEMO) desk.store.setSettings({ weatherCity: 'São Paulo', weatherLat: -23.55, weatherLon: -46.63 });
+  // digite "l" + Enter no terminal para simular o PC bloqueando/desbloqueando
+  if (process.stdin.isTTY || DEMO) process.stdin.on('data', (d) => { if (String(d).trim() === 'l') { desk.setLocked(!desk.locked); console.log('[PC]', desk.locked ? 'bloqueado' : 'desbloqueado'); } });
   console.log('Douglas Desk (dev) em http://localhost:' + port + '/  — dados em ' + dataDir);
   const bye = async () => { await desk.stop(); process.exit(0); };
   process.on('SIGINT', bye); process.on('SIGTERM', bye);

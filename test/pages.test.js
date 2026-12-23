@@ -88,3 +88,33 @@ test('painel: páginas animadas chegam ao celular, controles de mídia e som só
   const c = await get(port, '/media/cover?v=x');
   assert.strictEqual(c.status, 200); assert.strictEqual(c.headers['content-type'], 'image/png');
 });
+
+test('widgets novos, estilos por bloco e ajustes do bichinho', () => {
+  const t = S.sanitizePage({ type: 'dashboard', tiles: [
+    { type: 'worldclock', tz: 'Asia/Tokyo', style: 'analog', label: 'Tóquio' },
+    { type: 'timer', mins: 9999 }, { type: 'cpu', style: 'gauge' }, { type: 'cpu', style: 'nada' },
+    { type: 'worldclock', tz: '../../etc/passwd' }, { type: 'quote', text: 'a\nb' }, { type: 'inexistente' }
+  ] }, 0).tiles;
+  assert.deepStrictEqual([t[0].type, t[0].tz, t[0].style, t[0].label], ['worldclock', 'Asia/Tokyo', 'analog', 'Tóquio']);
+  assert.strictEqual(t[1].mins, 600);
+  assert.strictEqual(t[2].style, 'gauge'); assert.strictEqual(t[3].style, 'spark');
+  assert.strictEqual(t[4].tz, '');
+  assert.strictEqual(t[5].text, 'a\nb');
+  assert.strictEqual(t[6].type, 'clock');
+  const s = S.sanitizeSettings({ petKind: 'dragao', petColor: 'azul', petSize: 'xl', petName: '' });
+  assert.deepStrictEqual([s.petOn, s.petKind, s.petColor, s.petSize, s.petName], [true, 'cat', '#FFB224', 'm', 'Pipo']);
+  assert.strictEqual(S.sanitizeSettings({ petOn: false, petKind: 'robot' }).petKind, 'robot');
+});
+
+test('painel: PC bloqueado avisa o celular (bichinho hiberna) e arquivos do bichinho são servidos', async (t) => {
+  const { desk, port, token } = await boot(); t.after(() => desk.stop());
+  for (const f of ['/pet.js', '/pet.css', '/widgets.js']) assert.strictEqual((await get(port, f)).status, 200, f);
+  const a = await wsConnect(port, token); t.after(() => a.close());
+  const r = await a.req('hello', { deviceId: 'a', w: 1, h: 1 });
+  assert.strictEqual(r.locked, false);
+  assert.strictEqual(r.config.settings.petOn, true); assert.ok(r.config.settings.petKind);
+  desk.setLocked(true); desk.setLocked(true); await new Promise((r2) => setTimeout(r2, 80));
+  assert.deepStrictEqual(a.got.filter((m) => m.t === 'pc').map((m) => m.locked), [true], 'avisa uma vez só');
+  desk.setLocked(false); await new Promise((r2) => setTimeout(r2, 80));
+  assert.strictEqual(a.got.filter((m) => m.t === 'pc').pop().locked, false);
+});

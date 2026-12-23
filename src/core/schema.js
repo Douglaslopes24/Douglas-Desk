@@ -20,7 +20,16 @@ const PAGE_STYLES = {
   media: ['cover', 'vinyl', 'compact', 'minimal'],
   visualizer: ['bars', 'mirror', 'ring', 'wave']
 };
-const TILE_TYPES = ['clock', 'date', 'cpu', 'ram', 'net', 'uptime', 'text', 'countdown', 'battery', 'weather', 'media', 'disk', 'gpu'];
+const TILE_TYPES = ['clock', 'date', 'cpu', 'ram', 'net', 'uptime', 'text', 'countdown', 'battery', 'weather', 'media', 'disk', 'gpu',
+  'worldclock', 'calendar', 'forecast', 'stopwatch', 'timer', 'quote', 'visualizer', 'greeting'];
+// variações de cada bloco do painel (a primeira é a padrão)
+const TILE_STYLES = {
+  clock: ['digital', 'analog', 'words'], worldclock: ['digital', 'analog'], date: ['day', 'big'],
+  cpu: ['spark', 'gauge', 'bar'], ram: ['spark', 'gauge', 'bar'], gpu: ['spark', 'gauge', 'bar'], disk: ['bar', 'gauge'],
+  weather: ['full', 'compact'], forecast: ['days', 'hours'], media: ['controls', 'cover', 'simple'],
+  visualizer: ['bars', 'wave'], calendar: ['month', 'week'], greeting: ['hello', 'quote']
+};
+const PET_KINDS = ['cat', 'bunny', 'fox', 'slime', 'robot', 'bear'];
 const THEMES = ['midnight', 'graphite', 'aurora', 'oled', 'paper'];
 const BUTTON_STYLES = ['glass', 'solid', 'flat', 'crystal', 'neon', 'outline', 'gradient', 'aurora', 'minimal', 'retro', 'soft', 'cyber', 'pastel', 'mono'];
 const SHAPES = ['squircle', 'rounded', 'circle', 'square'];
@@ -57,7 +66,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   // clima (Open-Meteo, sem chave)
   weatherCity: '', weatherLat: null, weatherLon: null, weatherUnit: 'c',
   // troca automática de páginas quando ninguém mexe no celular
-  rotateOn: false, rotateSec: 15, rotateFx: 'fade'
+  rotateOn: false, rotateSec: 15, rotateFx: 'fade',
+  // bichinho que mora no painel
+  petOn: true, petName: 'Pipo', petKind: 'cat', petColor: '#FFB224', petSize: 'm', petSound: false
 });
 
 function uid(prefix) { return (prefix || '') + crypto.randomBytes(5).toString('hex'); }
@@ -96,7 +107,9 @@ function sanitizeSettings(raw) {
     weatherCity: str(r.weatherCity, 80),
     weatherLat: num(r.weatherLat, -90, 90, null), weatherLon: num(r.weatherLon, -180, 180, null),
     weatherUnit: oneOf(r.weatherUnit, ['c', 'f'], d.weatherUnit),
-    rotateSec: int(r.rotateSec, 5, 600, d.rotateSec), rotateFx: oneOf(r.rotateFx, ['fade', 'zoom', 'slide'], d.rotateFx)
+    rotateSec: int(r.rotateSec, 5, 600, d.rotateSec), rotateFx: oneOf(r.rotateFx, ['fade', 'zoom', 'slide'], d.rotateFx),
+    petName: str(r.petName, 16) || d.petName, petKind: oneOf(r.petKind, PET_KINDS, d.petKind),
+    petColor: hex(r.petColor, d.petColor) || d.petColor, petSize: oneOf(r.petSize, ['s', 'm', 'l'], d.petSize)
   });
   if (out.weatherLat == null || out.weatherLon == null) { out.weatherLat = null; out.weatherLon = null; }
   return out;
@@ -168,7 +181,11 @@ function sanitizeButton(raw) {
 
 function sanitizeTile(raw) {
   const r = isObj(raw) ? raw : {};
-  return { id: id(r.id, 't'), type: oneOf(r.type, TILE_TYPES, 'clock'), w: int(r.w, 1, 4, 1), h: int(r.h, 1, 4, 1), text: str(r.text, 200), target: str(r.target, 40), color: hex(r.color, '') };
+  const type = oneOf(r.type, TILE_TYPES, 'clock'); const styles = TILE_STYLES[type];
+  return {
+    id: id(r.id, 't'), type, w: int(r.w, 1, 4, 1), h: int(r.h, 1, 4, 1), text: str(r.text, 400), target: str(r.target, 40), color: hex(r.color, ''),
+    style: styles ? oneOf(r.style, styles, styles[0]) : '', tz: /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(r.tz || '') ? r.tz : '', label: str(r.label, 30), mins: int(r.mins, 1, 600, 25)
+  };
 }
 
 // opções das páginas animadas (cada tipo usa só as que fazem sentido)
@@ -276,6 +293,6 @@ function sanitizeConfig(raw) {
 }
 
 module.exports = {
-  SCHEMA_VERSION, ACTION_TYPES, MEDIA_KEYS, OBS_CMDS, TILE_TYPES, PAGE_TYPES, PAGE_STYLES, THEMES, BUTTON_STYLES, SHAPES, STATE_BINDS, DEFAULT_SETTINGS,
+  SCHEMA_VERSION, ACTION_TYPES, MEDIA_KEYS, OBS_CMDS, TILE_TYPES, TILE_STYLES, PET_KINDS, PAGE_TYPES, PAGE_STYLES, THEMES, BUTTON_STYLES, SHAPES, STATE_BINDS, DEFAULT_SETTINGS,
   uid, sanitizeConfig, sanitizeSettings, sanitizeAction, sanitizeButton, sanitizePage, sanitizeProfile, defaultConfig, migrate
 };

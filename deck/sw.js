@@ -1,6 +1,6 @@
 /* Douglas Desk — service worker mínimo: permite "instalar" o painel e guarda arquivos estáticos para abrir mais rápido. */
-const CACHE = 'dd-static-v2';
-const ASSETS = ['/deck.css', '/scenes.css', '/deck.js', '/scenes.js', '/glyphs.js', '/icon.svg'];
+const CACHE = 'dd-static-v3';
+const ASSETS = ['/deck.css', '/scenes.css', '/pet.css', '/deck.js', '/scenes.js', '/widgets.js', '/pet.js', '/glyphs.js', '/icon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

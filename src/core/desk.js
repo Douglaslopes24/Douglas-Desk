@@ -18,7 +18,7 @@ const { ProfileWatcher } = require('./profiles');
 const { createInput } = require('./platform');
 const { Pin } = require('./secrets');
 
-const PUBLIC_SETTINGS = ['cols', 'rows', 'theme', 'buttonStyle', 'shape', 'accent', 'showLabels', 'labelSize', 'haptics', 'adaptiveGrid', 'swipe', 'dimAfterSec', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'rotateOn', 'rotateSec', 'rotateFx', 'weatherUnit'];
+const PUBLIC_SETTINGS = ['cols', 'rows', 'theme', 'buttonStyle', 'shape', 'accent', 'showLabels', 'labelSize', 'haptics', 'adaptiveGrid', 'swipe', 'dimAfterSec', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'rotateOn', 'rotateSec', 'rotateFx', 'weatherUnit', 'petOn', 'petName', 'petKind', 'petColor', 'petSize', 'petSound'];
 
 class Desk extends EventEmitter {
   constructor({ dataDir, shell, secrets, input, adbCandidates, fetchFn, platform, selfProcess, version, apkPath, discoveryPort, encodeImage, mediaRun }) {
@@ -153,15 +153,21 @@ class Desk extends EventEmitter {
     const has = (fn) => clients > 0 && prof.pages.some(fn);
     const tiles = (p, types) => p.type === 'dashboard' && p.tiles.some((t) => types.includes(t.type));
     const needMetrics = has((p) => p.type === 'hardware' || tiles(p, ['cpu', 'ram', 'net', 'uptime', 'disk', 'gpu']));
+    const petOn = clients > 0 && this.store.settings().petOn;
     if (needMetrics && !this.metrics.running()) this.metrics.start(); else if (!needMetrics && this.metrics.running()) this.metrics.stop();
-    this.weather.want(has((p) => p.type === 'weather' || p.type === 'forecast' || tiles(p, ['weather'])));
-    const needMedia = has((p) => p.type === 'media' || tiles(p, ['media']));
+    this.weather.want(has((p) => p.type === 'weather' || p.type === 'forecast' || tiles(p, ['weather', 'forecast'])));
+    const needMedia = petOn || has((p) => p.type === 'media' || tiles(p, ['media']));   // o bichinho dança quando toca música
     if (needMedia && !this.media.running()) this.media.start(); else if (!needMedia && this.media.running()) this.media.stop();
     // som do PC para o visualizador: só enquanto alguém está olhando essa página
-    const vis = new Set(prof.pages.filter((p) => p.type === 'visualizer').map((p) => p.id));
+    const vis = this._audioPages();
     const wantAudio = !!this.server && vis.size > 0 && Array.from(this.server.clients.values()).some((c) => vis.has(c.page));
     if (wantAudio !== this.audioWanted) { this.audioWanted = wantAudio; this.emit('audio-want', wantAudio); }
   }
+
+  _audioPages() { return new Set(this.profile().pages.filter((p) => p.type === 'visualizer' || (p.type === 'dashboard' && p.tiles.some((t) => t.type === 'visualizer'))).map((p) => p.id)); }
+
+  // PC bloqueado: o bichinho do painel vai dormir
+  setLocked(on) { on = !!on; if (on === this.locked) return; this.locked = on; if (this.server) this.server.broadcast({ t: 'pc', locked: on }); }
 
   // ---------- mensagens do celular ----------
   _wireServer() {
@@ -173,7 +179,7 @@ class Desk extends EventEmitter {
       c.w = Number(m.w) || 0; c.h = Number(m.h) || 0; c.preview = !!m.preview;
       this.emit('clients', srv.list());
       const off = this.store.settings().deckOff;
-      return { ok: true, config: this.publicConfig(), state: this.buttonStates(), metrics: this.metrics.latest, weather: this.weather.snapshot(), media: this.media.snapshot(), off: !!off && !c.preview, pin: this.pin.has() };
+      return { ok: true, config: this.publicConfig(), state: this.buttonStates(), metrics: this.metrics.latest, weather: this.weather.snapshot(), media: this.media.snapshot(), locked: !!this.locked, off: !!off && !c.preview, pin: this.pin.has() };
     });
     srv.on_('page', (c, m) => { c.page = typeof m.page === 'string' ? m.page.slice(0, 40) : ''; this._syncServices(); this.emit('clients', srv.list()); return null; });
     // controles da página "Tocando agora"
@@ -191,7 +197,7 @@ class Desk extends EventEmitter {
   pushAudio(bands) {
     if (!this.server || !this.audioWanted || !Array.isArray(bands)) return;
     const b = bands.slice(0, 64).map((v) => Math.max(0, Math.min(255, v | 0)));
-    const vis = new Set(this.profile().pages.filter((p) => p.type === 'visualizer').map((p) => p.id));
+    const vis = this._audioPages();
     this.server.broadcast({ t: 'audio', b }, (c) => vis.has(c.page));
   }
 
